@@ -291,14 +291,14 @@
       if (F.ueber) chips.push("Überfällig");
       const nAktiv = chips.length;
       qs("#main").innerHTML = `
-        <div class="stats three">
+        <div class="stats four">
           <button class="stat s-offen ${F.status === "offen" && !F.prio ? "on" : ""}" data-st="offen"><div class="v">${cnt.offen}</div><div class="k">Offen</div></button>
-          <button class="stat s-arbeit ${F.status === "in_bearbeitung" && !F.prio ? "on" : ""}" data-st="in_bearbeitung"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></button>
-          <button class="stat s-erledigt ${F.status === "erledigt" && !F.prio ? "on" : ""}" data-st="erledigt"><div class="v">${cnt.erledigt}</div><div class="k">Erledigt</div></button>
-          </div>
-        <div class="stats alerts">
           <button class="stat s-dringend ${F.prio === "1" ? "on" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
           <button class="stat s-ueber ${F.ueber ? "on" : ""}" data-ueber="1"><div class="v">${base.filter(istUeber).length}</div><div class="k">Überfällig</div></button>
+          <button class="stat s-arbeit ${F.status === "in_bearbeitung" && !F.prio ? "on" : ""}" data-st="in_bearbeitung"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></button>
+        </div>
+        <div class="stats alerts one">
+          <button class="stat s-erledigt ${F.status === "erledigt" && !F.prio ? "on" : ""}" data-st="erledigt"><div class="v">${cnt.erledigt}</div><div class="k">Erledigt</div></button>
         </div>
         <div class="seg" id="stseg">
           <button data-v="aktiv" class="${!archiv ? "on" : ""}">Aktuell<span class="n">${cnt.offen + cnt.in_bearbeitung}</span></button>

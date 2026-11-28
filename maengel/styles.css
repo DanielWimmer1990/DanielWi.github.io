@@ -274,7 +274,7 @@ textarea.input { min-height: 110px; resize: vertical; }
 .stat.s-arbeit { --c: #C08A1E; --t: rgba(192,138,30,.09); --t2: rgba(192,138,30,.20); }
 .stat.s-erledigt { --c: #4F8A5B; --t: rgba(79,138,91,.08); --t2: rgba(79,138,91,.18); }
 .stat.s-dringend { --c: #7A4FA3; --t: rgba(122,79,163,.08); --t2: rgba(122,79,163,.18); }
-.stat.s-ueber { --c: #3B6EA8; --t: rgba(59,110,168,.08); --t2: rgba(59,110,168,.18); }
+.stat.s-ueber { --c: #8E2526; --t: rgba(142,37,38,.08); --t2: rgba(142,37,38,.18); }
 .stats.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .stats.five .stat { padding: 8px 4px 7px 7px; }
 .stats.five .stat .v { font-size: 20px; }
@@ -376,10 +376,10 @@ textarea.input { min-height: 110px; resize: vertical; }
 .filter-chips .linkbtn { padding: 0 4px; font-size: 12px; }
 
 /* Überfällig + Auswertung */
-.badge.ueber { background: rgba(59,110,168,.13); color: #2F5E93; }
+.badge.ueber { background: rgba(142,37,38,.12); color: #8E2526; }
 .alert.warn { background: rgba(192,138,30,.14); color: #7A5710; }
-.c-ueber { color: #3B6EA8; }
-.zust-row .c-ueber { background: rgba(59,110,168,.10); }
+.c-ueber { color: #8E2526; }
+.zust-row .c-ueber { background: rgba(142,37,38,.10); }
 .zust-head.z5, .zust-row.z5 { grid-template-columns: minmax(0, 1fr) 40px 40px 40px 40px; gap: 4px; }
 .zust-row .n small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
 .stats div.stat { cursor: default; }
@@ -412,3 +412,9 @@ textarea.input { min-height: 110px; resize: vertical; }
 .auth .hero.simple, .auth .hero:not(:has(h1)) { padding: calc(56px + var(--safe-top)) 24px 48px; display: flex; justify-content: center; }
 .auth .hero:not(:has(h1)) .logo.big { height: 44px; position: relative; z-index: 1; }
 .auth .hero:not(:has(h1))::after { display: none; }
+
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 6px; }
+.stats.four .stat { padding: 9px 4px 8px 7px; }
+.stats.four .stat .k { font-size: 10.5px; }
+.stats.alerts.one { grid-template-columns: 1fr; }
+@media (max-width: 345px) { .stats.four .stat .k { font-size: 9.5px; } .stats.four .stat { padding-left: 5px; padding-right: 2px; } }
