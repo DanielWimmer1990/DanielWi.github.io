@@ -295,3 +295,11 @@ textarea.input { min-height: 110px; resize: vertical; }
 .m-item .zu.none { color: var(--muted); font-weight: 600; font-style: italic; }
 .m-item .row1 .loc { min-width: 0; }
 .m-item .row1 .badge { font-size: 10px; padding: 2px 8px; }
+
+/* Erledigt-Bereich */
+.archiv-link { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 14px 16px; background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.archiv-link svg { width: 18px; height: 18px; color: #4F8A5B; flex: none; }
+.archiv-link span { flex: 1; }
+.archiv-link b { background: rgba(79,138,91,.12); color: #4F8A5B; border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+.filter-hint { font-size: 13px; color: var(--muted); margin: -4px 4px 10px; }
+.filter-hint .linkbtn { padding: 0; font-size: 13px; }
