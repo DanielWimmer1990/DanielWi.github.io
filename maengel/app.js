@@ -17,8 +17,7 @@
   const fmtTag = (d) => new Date(d + "T00:00:00").toLocaleDateString("de-AT", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
   const fmtDauer = (ms) => {
     const hStd = ms / 3600000, d = ms / TAG;
-    if (hStd < 1) return "unter 1 Std.";
-    if (d < 1) { const x = Math.round(hStd); return x + (x === 1 ? " Stunde" : " Stunden"); }
+    if (d < 1) return "unter 1 Tag";
     const t = d < 10 ? Math.round(d * 10) / 10 : Math.round(d);
     return String(t).replace(".", ",") + (t === 1 ? " Tag" : " Tage");
   };
