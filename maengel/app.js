@@ -603,10 +603,16 @@
         ${fotos.length ? `<div class="card"><h2>Fotos (${fotos.length})</h2><div class="photo-grid">${urls.map((u) => `<div class="photo"><img src="${h(u)}" alt="Foto" data-zoom="${h(u)}" loading="lazy"></div>`).join("")}</div></div>` : ""}
         ${canStatus(m) ? `<div class="card"><h2>Status ändern</h2><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div>
           ${edit ? `<div class="field" style="margin:14px 0 0"><label for="zuq">Zuständiger Mitarbeiter</label><select class="input" id="zuq">${maOptions(m.zugewiesen_an)}</select></div>` : ""}</div>` : ""}
-        ${isAdmin() ? `<div class="card"><h2>Freigabe (Admin)</h2>
-          <label class="switch"><input type="checkbox" id="fg" ${m.freigegeben ? "checked" : ""}><span>Für alle Mitarbeiter sichtbar<small>Jeder aktive Mitarbeiter sieht diesen Mangel.</small></span></label>
-          <button class="btn ghost small" id="shr" style="margin-top:10px">${ic("share")} Einzelnen Mitarbeitern freigeben${shared.length ? ` (${shared.length})` : ""}</button>
-        </div>` : ""}
+        ${isAdmin() ? (() => {
+          const users = S.profiles.filter((p) => p.aktiv && p.role !== "admin" && p.id !== m.created_by && p.id !== m.zugewiesen_an);
+          return `<div class="card"><h2>Freigabe (Admin)</h2>
+          <p class="hint" style="margin:-6px 0 10px">Wer diesen Mangel zusätzlich sehen darf. Ersteller, Zuständige und Admins sehen ihn immer.</p>
+          <div class="check-list" id="fgl">
+            <label class="all-row"><input type="checkbox" id="fgall" ${m.freigegeben ? "checked" : ""}><b>Alle Mitarbeiter</b></label>
+            ${users.length ? users.map((u) => `<label><input type="checkbox" data-fu="${u.id}" ${m.freigegeben || shared.includes(u.id) ? "checked" : ""}>${h(u.full_name)}</label>`).join("") : `<p class="hint">Keine weiteren Mitarbeiter vorhanden.</p>`}
+          </div>
+          <button class="btn small" id="fgsave" style="margin-top:12px">Freigabe speichern</button>
+        </div>`; })() : ""}
         <div class="card"><h2>Verlauf & Kommentare</h2>
           <ul class="timeline">${(verlauf || []).map((v) => `<li><div class="who">${fmtDate(v.created_at)} · ${h(nameOf(v.user_id))}</div>
             ${v.status_neu ? `<div>${v.text === "Mangel erfasst" ? "Mangel erfasst – " : "Status: "}<span class="badge ${v.status_neu}">${STATUS[v.status_neu]}</span></div>` : ""}
@@ -638,12 +644,22 @@
       detailView(id);
     };
     if (isAdmin()) {
-      qs("#fg").onchange = async (e) => {
-        const { error } = await sb.from("maengel").update({ freigegeben: e.target.checked }).eq("id", id);
-        if (error) { e.target.checked = !e.target.checked; return fail(error); }
-        toast(e.target.checked ? "Für alle freigegeben" : "Freigabe entfernt");
+      const fall = qs("#fgall"), fus = qsa("[data-fu]");
+      const syncF = () => { const n = fus.filter((x) => x.checked).length; if (!fall.dataset.lock) { fall.checked = fus.length > 0 && n === fus.length || (fus.length === 0 && fall.checked); fall.indeterminate = n > 0 && n < fus.length; } };
+      fall.onchange = () => { fus.forEach((x) => (x.checked = fall.checked)); fall.indeterminate = false; };
+      fus.forEach((x) => (x.onchange = syncF));
+      if (!m.freigegeben) syncF();
+      qs("#fgsave").onclick = async () => {
+        const alle = fall.checked && !fall.indeterminate;
+        const sel = alle ? [] : fus.filter((x) => x.checked).map((x) => x.dataset.fu);
+        const r1 = await sb.from("maengel").update({ freigegeben: alle }).eq("id", id);
+        if (r1.error) return fail(r1.error);
+        const add = sel.filter((x) => !shared.includes(x)), rem = shared.filter((x) => !sel.includes(x));
+        if (add.length) { const r = await sb.from("mangel_freigaben").insert(add.map((user_id) => ({ mangel_id: id, user_id }))); if (r.error) return fail(r.error); }
+        if (rem.length) { const r = await sb.from("mangel_freigaben").delete().eq("mangel_id", id).in("user_id", rem); if (r.error) return fail(r.error); }
+        toast(alle ? "Für alle Mitarbeiter freigegeben" : sel.length ? `Für ${sel.length} Mitarbeiter freigegeben` : "Keine zusätzliche Freigabe");
+        detailView(id);
       };
-      qs("#shr").onclick = () => shareSheet(id, shared);
       qs("#del").onclick = async () => {
         if (!confirm(`Mangel #${m.nr} inkl. Fotos endgültig löschen?`)) return;
         if (fotos.length) await sb.storage.from(BUCKET).remove(fotos.map((f) => f.path));
@@ -654,20 +670,6 @@
     }
   }
 
-  function shareSheet(mangelId, shared) {
-    const users = S.profiles.filter((p) => p.aktiv && p.role !== "admin");
-    sheet(`<h3>Mangel freigeben für…</h3>
-      <div class="check-list">${users.length ? users.map((u) => `<label><input type="checkbox" value="${u.id}" ${shared.includes(u.id) ? "checked" : ""}>${h(u.full_name)} <span style="color:var(--muted);font-size:12px">${h(u.email)}</span></label>`).join("") : `<p class="hint">Keine aktiven Mitarbeiter vorhanden.</p>`}</div>
-      <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="ok">Speichern</button></div>`, (el, close) => {
-      qs("#ok", el).onclick = async () => {
-        const sel = qsa("input:checked", el).map((i) => i.value);
-        const add = sel.filter((x) => !shared.includes(x)), rem = shared.filter((x) => !sel.includes(x));
-        if (add.length) { const { error } = await sb.from("mangel_freigaben").insert(add.map((user_id) => ({ mangel_id: mangelId, user_id }))); if (error) return fail(error); }
-        if (rem.length) { const { error } = await sb.from("mangel_freigaben").delete().eq("mangel_id", mangelId).in("user_id", rem); if (error) return fail(error); }
-        close(); toast("Freigabe gespeichert"); detailView(mangelId);
-      };
-    });
-  }
 
   const profilTabs = (on) => isAdmin() ? `<div class="seg">
       <a href="#/profil" class="${on === "profil" ? "on" : ""}">Profil</a>
