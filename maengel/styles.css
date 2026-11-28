@@ -407,3 +407,8 @@ textarea.input { min-height: 110px; resize: vertical; }
 .bottomnav a.nav-new { background: var(--pz-accent); color: #000; }
 .bottomnav a.nav-new svg { color: #000; }
 .bottomnav a.nav-new.active { background: var(--pz-accent); }
+
+/* Login schlicht */
+.auth .hero.simple, .auth .hero:not(:has(h1)) { padding: calc(56px + var(--safe-top)) 24px 48px; display: flex; justify-content: center; }
+.auth .hero:not(:has(h1)) .logo.big { height: 44px; position: relative; z-index: 1; }
+.auth .hero:not(:has(h1))::after { display: none; }
