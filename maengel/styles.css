@@ -337,3 +337,11 @@ textarea.input { min-height: 110px; resize: vertical; }
 .seg a svg { width: 16px; height: 16px; }
 .seg a.on { background: var(--pz-dark); color: #fff; }
 .seg a.on svg { color: var(--pz-accent); }
+
+/* Karten nach Status einfärben */
+.m-item.st-offen { background: rgba(200,85,61,.07); border-color: rgba(200,85,61,.32); }
+.m-item.st-offen::before { background: #C8553D; }
+.m-item.st-in_bearbeitung { background: rgba(192,138,30,.08); border-color: rgba(192,138,30,.35); }
+.m-item.st-in_bearbeitung::before { background: #C08A1E; }
+.m-item.st-in_bearbeitung .badge.in_bearbeitung { background: rgba(192,138,30,.16); color: #9A6E12; }
+.m-item.st-offen .badge.offen { background: rgba(200,85,61,.14); color: #A8432E; }

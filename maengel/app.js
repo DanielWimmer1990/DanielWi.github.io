@@ -336,7 +336,7 @@
   function itemHtml(m) {
     const offen = m.status !== "erledigt";
     const zu = m.zugewiesen_an ? (m.zugewiesen_an === S.me.id ? "Ich" : nameOf(m.zugewiesen_an)) : "";
-    return `<a class="m-item p${m.prioritaet} ${offen ? "" : "done"}" href="#/mangel/${m.id}">
+    return `<a class="m-item st-${m.status} ${offen ? "" : "done"}" href="#/mangel/${m.id}">
       <div class="body">
         <div class="row1"><span class="loc">${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</span><span class="badge ${m.status}">${m.status === "in_bearbeitung" ? "In Arbeit" : STATUS[m.status]}</span></div>
         <div class="desc">${h(m.beschreibung)}</div>
