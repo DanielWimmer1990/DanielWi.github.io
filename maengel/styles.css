@@ -452,3 +452,11 @@ textarea.input { min-height: 110px; resize: vertical; }
 .pend-btns .btn { min-height: 34px; font-size: 11px; padding: 6px 12px; }
 .auth .hero:not(:has(h1)) { flex-direction: column; align-items: center; gap: 10px; }
 .hero-sub { color: #fff; font-weight: 700; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; text-align: center; padding-left: .14em; }
+
+/* Vorgeplant */
+.badge.geplant { background: rgba(80,90,110,.12); color: #46505F; gap: 4px; }
+.badge.geplant svg { width: 12px; height: 12px; }
+.m-item.st-geplant { background: rgba(80,90,110,.06); border-color: rgba(80,90,110,.30); border-style: dashed; }
+.m-item.st-geplant::before { background: #6B7485; }
+.alert.plan { background: rgba(80,90,110,.12); color: #3E4756; }
+#stseg button { padding: 8px 6px; }
