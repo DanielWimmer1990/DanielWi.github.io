@@ -15,7 +15,13 @@
   const tageOffen = (m) => Math.floor((Date.now() - startOf(m)) / TAG);
   const istUeber = (m) => m.status !== "erledigt" && !istGeplant(m) && tageOffen(m) > (S.cfg?.ueberfaellig_tage ?? 7);
   const fmtTag = (d) => new Date(d + "T00:00:00").toLocaleDateString("de-AT", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
-  const fmtDauer = (ms) => { const d = ms / TAG; return d < 1 ? (ms < 3600000 ? "< 1 Std." : Math.round(ms / 3600000) + " Std.") : (d < 10 ? d.toFixed(1).replace(".", ",") : Math.round(d)) + (d < 1.05 ? " Tag" : " Tage"); };
+  const fmtDauer = (ms) => {
+    const hStd = ms / 3600000, d = ms / TAG;
+    if (hStd < 1) return "unter 1 Std.";
+    if (d < 1) { const x = Math.round(hStd); return x + (x === 1 ? " Stunde" : " Stunden"); }
+    const t = d < 10 ? Math.round(d * 10) / 10 : Math.round(d);
+    return String(t).replace(".", ",") + (t === 1 ? " Tag" : " Tage");
+  };
   const STATUS = { offen: "Offen", in_bearbeitung: "In Bearbeitung", erledigt: "Erledigt" };
   const PRIO = { 1: "dringend", 2: "wichtig", 3: "nachrangig" };
 
@@ -710,7 +716,6 @@
     const done = all.filter((m) => m.status === "erledigt" && m.erledigt_at);
     const dauer = (m) => new Date(m.erledigt_at) - startOf(m);
     const avg = (l) => l.length ? l.reduce((s, m) => s + dauer(m), 0) / l.length : null;
-    const median = (l) => { if (!l.length) return null; const v = l.map(dauer).sort((x, y) => x - y), k = Math.floor(v.length / 2); return v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2; };
     const ueber = all.filter(istUeber).sort((x, y) => tageOffen(y) - tageOffen(x));
     const last30 = done.filter((m) => Date.now() - new Date(m.erledigt_at) < 30 * TAG).length;
     const c = { offen: 0, in_bearbeitung: 0, erledigt: 0 }; all.filter((m) => !istGeplant(m)).forEach((m) => c[m.status]++);
@@ -734,14 +739,18 @@
         <div class="stat s-erledigt"><div class="v">${c.erledigt}</div><div class="k">Erledigt</div></div>
         <div class="stat s-ueber"><div class="v">${ueber.length}</div><div class="k">Überfällig</div></div>
       </div>
-      <div class="section-title">Erledigungsdauer</div>
+      <div class="section-title">Wie schnell werden Mängel erledigt?</div>
       <div class="card">
         <div class="kpis">
-          <div><b>${fd(avg(done))}</b><span>Ø bis erledigt</span></div>
-          <div><b>${fd(median(done))}</b><span>Median</span></div>
-          <div><b>${last30}</b><span>erledigt (30 Tage)</span></div>
+          <div><b>${fd(avg(done))}</b><span>dauert ein Mangel im Schnitt</span></div>
+          <div><b>${done.length ? Math.round(done.filter((m) => dauer(m) <= 7 * TAG).length / done.length * 100) + " %" : "–"}</b><span>in max. 7 Tagen erledigt</span></div>
+          <div><b>${last30}</b><span>erledigt im letzten Monat</span></div>
         </div>
-        <div class="prio-dauer">${[1, 2, 3].map((p) => { const l = done.filter((m) => m.prioritaet === p); return `<div><span class="badge p${p}">Prio ${p}</span><b>${fd(avg(l))}</b><small>${l.length} erledigt</small></div>`; }).join("")}</div>
+        <div class="prio-list">
+          <div class="label" style="margin:14px 0 6px">Durchschnitt nach Priorität</div>
+          ${[1, 2, 3].map((p) => { const l = done.filter((m) => m.prioritaet === p); return `<div class="prio-row"><span class="badge p${p}">${p} – ${PRIO[p]}</span><b>${l.length ? fd(avg(l)) : "noch keine"}</b><small>${l.length} erledigt</small></div>`; }).join("")}
+        </div>
+        <p class="hint" style="margin:10px 0 0">Gemessen von der Erfassung (bzw. dem geplanten Tag) bis zum Status „Erledigt“.</p>
       </div>
       <div class="section-title">Mitarbeiter</div>
       <div class="card zust">${rows.length ? `

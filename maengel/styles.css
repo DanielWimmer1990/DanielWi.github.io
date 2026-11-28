@@ -189,7 +189,7 @@ textarea.input { min-height: 110px; resize: vertical; }
 .badge.in_bearbeitung { background: var(--warn-bg); color: var(--warn); }
 .badge.erledigt { background: var(--ok-bg); color: var(--ok); }
 .badge.p1 { background: rgba(122,79,163,.14); color: #6A3F93; }
-.badge.p2 { background: var(--warn); color: #fff; }
+.badge.p2 { background: rgba(192,138,30,.16); color: #8A6410; }
 .badge.p3 { background: var(--line); color: var(--ink); }
 .badge.lock { background: var(--danger); color: #fff; }
 .badge.share { background: var(--info-bg); color: var(--ink); }
@@ -460,3 +460,10 @@ textarea.input { min-height: 110px; resize: vertical; }
 .m-item.st-geplant::before { background: #6B7485; }
 .alert.plan { background: rgba(80,90,110,.12); color: #3E4756; }
 #stseg button { padding: 8px 6px; }
+
+.kpis span { display: block; line-height: 1.25; margin-top: 2px; }
+.kpis b { font-size: 17px; }
+.prio-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "p b" "p s"; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); column-gap: 10px; }
+.prio-row .badge { grid-area: p; justify-self: start; }
+.prio-row b { grid-area: b; text-align: right; font-size: 14px; }
+.prio-row small { grid-area: s; text-align: right; color: var(--muted); font-size: 11px; }
