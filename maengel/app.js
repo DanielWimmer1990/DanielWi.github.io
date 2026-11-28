@@ -1182,7 +1182,7 @@
   async function enablePush() {
     if (!pushSupported()) { toast(istIOS() && !istStandalone() ? "Auf dem iPhone zuerst die App über „Teilen → Zum Home-Bildschirm“ installieren und von dort öffnen." : "Dieser Browser unterstützt keine Benachrichtigungen.", true); return false; }
     const perm = await Notification.requestPermission();
-    if (perm !== "granted") { toast("Benachrichtigungen wurden nicht erlaubt. Das lässt sich in den Handy-Einstellungen ändern.", true); return false; }
+    if (perm !== "granted") { pushHilfe(perm); return false; }
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(CFG.vapidPublic) });
@@ -1193,6 +1193,26 @@
     toast("Benachrichtigungen aktiviert");
     return true;
   }
+  function pushHilfe(perm) {
+    const samsung = /SamsungBrowser/i.test(navigator.userAgent), ios = istIOS();
+    const schritte = ios ? `
+        <li>iPhone-<b>Einstellungen</b> öffnen → <b>Mitteilungen</b>.</li>
+        <li>In der Liste <b>PZ Mängel</b> wählen und <b>Mitteilungen erlauben</b> einschalten.</li>
+        <li>App neu öffnen.</li>` : samsung ? `
+        <li>In Samsung Internet unten rechts auf <b>☰ Menü</b> → <b>Einstellungen</b> → <b>Websites und Downloads</b> (bzw. <b>Datenschutz</b>) → <b>Benachrichtigungen</b>.</li>
+        <li><b>„Websites dürfen fragen“</b> einschalten und – falls aufgeführt – <b>padelzone-maengel.netlify.app</b> auf <b>Erlauben</b> stellen.</li>
+        <li>Prüfen: Android-<b>Einstellungen</b> → <b>Apps</b> → <b>Samsung Internet</b> → <b>Benachrichtigungen</b> → <b>an</b>.</li>
+        <li>App neu öffnen und erneut auf <b>Erlauben</b> tippen – dann erscheint das Fenster des Browsers, dort ebenfalls <b>Erlauben</b>.</li>` : `
+        <li>Oben in der Adressleiste auf das <b>Schloss-Symbol</b> tippen → <b>Berechtigungen</b> bzw. <b>Website-Einstellungen</b>.</li>
+        <li><b>Benachrichtigungen</b> auf <b>Erlauben</b> stellen.</li>
+        <li>Prüfen: Android-<b>Einstellungen</b> → <b>Apps</b> → <b>Chrome</b> → <b>Benachrichtigungen</b> → <b>an</b>.</li>
+        <li>App neu öffnen.</li>`;
+    sheet(`<h3>Benachrichtigungen noch nicht erlaubt</h3>
+      <p class="hint" style="margin-top:-6px">${perm === "denied" ? "Der Browser hat Benachrichtigungen für diese Seite blockiert." : "Das Erlauben-Fenster des Browsers wurde geschlossen oder nicht angezeigt."} So schaltest du sie frei:</p>
+      <ol class="steps">${schritte}</ol>
+      <button class="btn block" data-close>Verstanden</button>`);
+  }
+
   async function disablePush() {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();

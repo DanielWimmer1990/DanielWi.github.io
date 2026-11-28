@@ -472,3 +472,5 @@ textarea.input { min-height: 110px; resize: vertical; }
 /* Zahl an "Mängel" */
 .bottomnav a { position: relative; }
 .nav-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #C8553D; color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--surface); line-height: 1; }
+.steps { padding-left: 20px; margin: 10px 0 16px; line-height: 1.5; font-size: 14px; }
+.steps li { margin-bottom: 8px; }
