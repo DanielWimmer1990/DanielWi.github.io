@@ -12,7 +12,7 @@
   const PRIO = { 1: "dringend", 2: "wichtig", 3: "nachrangig" };
 
   const S = { session: null, me: null, standorte: [], profiles: [], list: [], urlCache: new Map(), recovery: false,
-    filter: load("pz_filter2", { scope: "alle", status: "aktiv", standort: "", prio: "", q: "" }) };
+    filter: load("pz_filter2", { scope: "alle", status: "aktiv", standort: "", prio: "", ma: "", zeit: "", q: "" }) };
 
   // ---------- Helpers ----------
   function load(k, d) { try { const v = localStorage.getItem(k); return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } }
@@ -269,6 +269,8 @@
         (F.scope === "alle" || (F.scope === "meine" && m.created_by === S.me.id) || (F.scope === "zugewiesen" && m.zugewiesen_an === S.me.id)) &&
         (!F.standort || String(m.standort_id) === F.standort) &&
         (!F.prio || String(m.prioritaet) === F.prio) &&
+        (!F.ma || (F.ma === "none" ? !m.zugewiesen_an : m.zugewiesen_an === F.ma)) &&
+        (!F.zeit || new Date(m.created_at) >= zeitAb(F.zeit)) &&
         (!q || [m.beschreibung, m.ort, m.gewerk, m.standorte?.name, "#" + m.nr, nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : ""].join(" ").toLowerCase().includes(q)));
       const cnt = { offen: 0, in_bearbeitung: 0, erledigt: 0 };
       base.forEach((m) => cnt[m.status]++);
@@ -292,11 +294,14 @@
           <button data-v="erledigt" class="${archiv ? "on" : ""}">${ic("check").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px;margin-right:4px"')}Erledigt<span class="n">${cnt.erledigt}</span></button>
         </div>
         ${F.status === "offen" || F.status === "in_bearbeitung" ? `<div class="filter-hint">Nur <b>${STATUS[F.status]}</b> · <button class="linkbtn" id="showall">alle aktuellen zeigen</button></div>` : ""}
-        <div class="toolbar"><input class="input" id="q" type="search" placeholder="Suchen (Text, Court, #Nr, Person)…" value="${h(F.q)}"></div>
+        <div class="toolbar"><input class="input" id="q" type="search" placeholder="Suchen" value="${h(F.q)}"></div>
         <div class="filters">
-          <select class="input" id="fs"><option value="">Alle Standorte</option>${usedStandorte.map((s) => `<option value="${s.id}" ${F.standort == s.id ? "selected" : ""}>${h(shortStandort(s.name))}</option>`).join("")}</select>
-          <select class="input" id="fp"><option value="">Alle Prioritäten</option>${[1, 2, 3].map((p) => `<option value="${p}" ${F.prio == p ? "selected" : ""}>${p} – ${PRIO[p]}</option>`).join("")}</select>
+          <select class="input ${F.standort ? "set" : ""}" id="fs" aria-label="Standort"><option value="">Standort: alle</option>${usedStandorte.map((s) => `<option value="${s.id}" ${F.standort == s.id ? "selected" : ""}>${h(shortStandort(s.name))}</option>`).join("")}</select>
+          <select class="input ${F.prio ? "set" : ""}" id="fp" aria-label="Priorität"><option value="">Priorität: alle</option>${[1, 2, 3].map((p) => `<option value="${p}" ${F.prio == p ? "selected" : ""}>${p} – ${PRIO[p]}</option>`).join("")}</select>
+          <select class="input ${F.ma ? "set" : ""}" id="fm" aria-label="Mitarbeiter"><option value="">Mitarbeiter: alle</option><option value="none" ${F.ma === "none" ? "selected" : ""}>nicht zugewiesen</option>${aktiveMA().map((p) => `<option value="${p.id}" ${F.ma === p.id ? "selected" : ""}>${h(p.full_name)}</option>`).join("")}</select>
+          <select class="input ${F.zeit ? "set" : ""}" id="fz" aria-label="Datum"><option value="">Datum: alle</option>${Object.entries(ZEITEN).map(([k, v]) => `<option value="${k}" ${F.zeit === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         </div>
+        ${F.standort || F.prio || F.ma || F.zeit ? `<div class="filter-hint"><button class="linkbtn" id="freset">Filter zurücksetzen</button></div>` : ""}
         <div id="items">${items.length ? items.map(itemHtml).join("") : archiv
           ? `<div class="empty">${ic("check")}<b>Noch keine erledigten Mängel</b>Sobald ein Mangel auf „Erledigt“ gesetzt wird, landet er hier.</div>`
           : `<div class="empty">${ic("check")}<b>Keine offenen Mängel</b>${S.list.length ? "Alles erledigt – oder Filter anpassen." : "Erfasse den ersten Mangel über den orangen Plus-Button."}</div>`}</div>
@@ -311,11 +316,22 @@
       if (qs("#showall")) qs("#showall").onclick = go("aktiv");
       qs("#fs").onchange = (e) => { F.standort = e.target.value; render(); };
       qs("#fp").onchange = (e) => { F.prio = e.target.value; render(); };
+      qs("#fm").onchange = (e) => { F.ma = e.target.value; render(); };
+      qs("#fz").onchange = (e) => { F.zeit = e.target.value; render(); };
+      if (qs("#freset")) qs("#freset").onclick = () => { F.standort = F.prio = F.ma = F.zeit = ""; render(); };
       let tq; qs("#q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { F.q = e.target.value; const pos = e.target.selectionStart; render(); const n = qs("#q"); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
       qsa(".stats [data-st]").forEach((b) => (b.onclick = () => { F.status = F.status === b.dataset.st && !F.prio ? "aktiv" : b.dataset.st; F.prio = ""; render(); }));
       qsa(".stats [data-prio]").forEach((b) => (b.onclick = () => { if (F.prio === "1") { F.prio = ""; } else { F.prio = "1"; if (F.status === "erledigt") F.status = "aktiv"; } render(); }));
     };
     render();
+  }
+
+  const ZEITEN = { heute: "Heute", "7": "Letzte 7 Tage", "30": "Letzte 30 Tage", "90": "Letzte 3 Monate", jahr: "Dieses Jahr" };
+  function zeitAb(z) {
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    if (z === "heute") return d;
+    if (z === "jahr") return new Date(d.getFullYear(), 0, 1);
+    d.setDate(d.getDate() - Number(z) + 1); return d;
   }
 
   function itemHtml(m) {

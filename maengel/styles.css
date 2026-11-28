@@ -321,3 +321,4 @@ textarea.input { min-height: 110px; resize: vertical; }
 .mini .t b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini .t small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini .badge { flex: none; }
+.filters .input.set { border-color: var(--pz-accent); background: var(--surface); font-weight: 600; }
