@@ -474,3 +474,11 @@ textarea.input { min-height: 110px; resize: vertical; }
 .nav-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #C8553D; color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--surface); line-height: 1; }
 .steps { padding-left: 20px; margin: 10px 0 16px; line-height: 1.5; font-size: 14px; }
 .steps li { margin-bottom: 8px; }
+
+/* Hinweis-Meldungen dezent */
+#toast { left: 16px; right: 16px; width: auto; max-width: 520px; margin: 0 auto; transform: translateY(12px);
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid #4F8A5B;
+  border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 600; line-height: 1.4; text-align: left;
+  box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+#toast.show { transform: translateY(0); }
+#toast.err { background: #fdf3f1; color: #8E2E1F; border-color: rgba(200,85,61,.35); border-left-color: #C8553D; }
