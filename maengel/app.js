@@ -93,7 +93,7 @@
       <main id="main">${body}</main>
       ${nav ? `<nav class="bottomnav">
         <a href="#/neu" class="nav-new ${act("#/neu")}">${ic("plus")}Neuer Mangel</a>
-        <a href="#/" class="${act("#/")}">${ic("list")}Mängel</a>
+        <a href="#/" class="${act("#/")}">${ic("list")}Mängel<span class="nav-badge ${S.badge ? "" : "hidden"}" id="navbadge">${S.badge || ""}</span></a>
         <a href="#/profil" class="${act("#/profil") || act("#/admin") || act("#/auswertung")}">${ic("user")}Profil</a>
       </nav>` : ""}`;
     window.scrollTo(0, 0);
@@ -268,6 +268,7 @@
         .order("created_at", { ascending: false }).limit(1000);
       if (error) throw error;
       S.list = data;
+      setBadge(data.filter(meinOffen).length);
     } catch (e) { fail(e); qs("#main").innerHTML = `<div class="empty"><b>Laden fehlgeschlagen</b>${h(e.message)}</div>`; return; }
 
     const anyOthers = S.list.some((m) => m.created_by !== S.me.id);
@@ -633,7 +634,7 @@
       if (b.dataset.v === m.status) return;
       const { error } = await sb.from("maengel").update({ status: b.dataset.v }).eq("id", id);
       if (error) return fail(error);
-      toast(`Status: ${STATUS[b.dataset.v]}`); detailView(id);
+      toast(`Status: ${STATUS[b.dataset.v]}`); detailView(id); refreshBadge();
       if (b.dataset.v === "erledigt") checkNewBadges();
     }));
     qs("#cf").onsubmit = async (e) => {
@@ -1132,6 +1133,24 @@
     toast(/expired|invalid/i.test(d) ? "Der Link ist abgelaufen oder wurde schon verwendet. Bitte einloggen oder neu anfordern." : d, true);
   }
 
+  // ---------- Hinweis-Zahl: mir zugewiesene, noch offene Mängel ----------
+  const meinOffen = (m) => m.zugewiesen_an === S.me?.id && m.status !== "erledigt" && !istGeplant(m);
+  function setBadge(n) {
+    S.badge = n;
+    const el = document.getElementById("navbadge");
+    if (el) { el.textContent = n || ""; el.classList.toggle("hidden", !n); }
+    try { if ("setAppBadge" in navigator) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch {}
+    document.title = (n ? `(${n}) ` : "") + "PZ Mängel";
+  }
+  async function refreshBadge() {
+    if (!S.session || !S.me?.aktiv) return setBadge(0);
+    const today = new Date().toISOString().slice(0, 10);
+    const { count, error } = await sb.from("maengel").select("id", { count: "exact", head: true })
+      .eq("zugewiesen_an", S.me.id).neq("status", "erledigt").or(`geplant_fuer.is.null,geplant_fuer.lte.${today}`);
+    if (!error) setBadge(count || 0);
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshBadge(); });
+
   async function boot() {
     hashError();
     const { data } = await sb.auth.getSession();
@@ -1140,6 +1159,7 @@
       try { await loadMe(); if (S.me?.aktiv) await loadBase(); } catch (e) { fail(e); }
     } else S.me = null;
     await route();
+    refreshBadge();
     if (S.recovery) recoveryView();
   }
 
