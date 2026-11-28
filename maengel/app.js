@@ -240,12 +240,10 @@
     const othersVisible = isAdmin() || S.me.alle_sehen;
     shell({
       title: "Mängelübersicht",
-      actions: `${isAdmin() ? `<button class="icon-btn" id="exp" aria-label="Als Excel/CSV exportieren">${ic("download")}</button>` : ""}
-        <button class="icon-btn" id="rel" aria-label="Aktualisieren">${ic("refresh")}</button>`,
+      actions: `        <button class="icon-btn" id="rel" aria-label="Aktualisieren">${ic("refresh")}</button>`,
       body: loading(),
     });
     qs("#rel").onclick = () => { S.list = []; listView(); };
-    if (qs("#exp")) qs("#exp").onclick = exportCsv;
 
     try {
       const { data, error } = await sb.from("maengel")
@@ -372,9 +370,11 @@
     </div>`;
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    const { data, error } = await sb.from("maengel").select("*, standorte(name), fotos(id)").order("nr");
+    if (error) return fail(error);
     const rows = [["Nr", "Erfasst am", "Standort", "Court/Ort", "Beschreibung", "Status", "Priorität", "Beauftragtes Gewerk", "Gesperrt", "Erfasst von", "Zuständig", "Erledigt am", "Fotos"]];
-    S.list.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : "", m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.fotos?.length || 0]));
+    data.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : "", m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.fotos?.length || 0]));
     const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -636,9 +636,12 @@
       <div class="section-title">Aktive Benutzer (${active.length})</div>
       <div class="card">${active.map(row).join("")}</div>
       <div class="section-title">Standorte</div>
-      <div class="card"><p class="hint" style="margin-top:0">${S.standorte.filter((s) => s.aktiv).length} aktive Standorte</p><button class="btn ghost small" id="sto">${ic("pin")} Standorte verwalten</button></div>`;
+      <div class="card"><p class="hint" style="margin-top:0">${S.standorte.filter((s) => s.aktiv).length} aktive Standorte</p><button class="btn ghost small" id="sto">${ic("pin")} Standorte verwalten</button></div>
+      <div class="section-title">Export</div>
+      <div class="card"><p class="hint" style="margin-top:0">Alle Mängel als Tabelle (CSV, öffnet in Excel).</p><button class="btn ghost small" id="exp">${ic("download")} Mängel herunterladen</button></div>`;
     qs("#nu").onclick = newUserSheet;
     qs("#sto").onclick = standorteSheet;
+    qs("#exp").onclick = exportCsv;
     qsa("[data-u]").forEach((el) => (el.onclick = () => userSheet(S.profiles.find((p) => p.id === el.dataset.u))));
     qsa("[data-zu]").forEach((el) => (el.onclick = () => assignedSheet(el.dataset.zu)));
   }
