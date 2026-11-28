@@ -635,14 +635,22 @@
     S.assigned.forEach((m) => { const s = (stats[m.zugewiesen_an] ||= { offen: 0, in_bearbeitung: 0, erledigt: 0 }); s[m.status]++; });
     const counts = (id) => { const s = stats[id]; if (!s) return ""; return `<div class="u-counts">
       <span class="c-offen" title="Offen">${s.offen}</span><span class="c-arbeit" title="In Arbeit">${s.in_bearbeitung}</span><span class="c-erledigt" title="Erledigt">${s.erledigt}</span></div>`; };
+    const { data: au } = await sb.rpc("admin_auth_status");
+    S.authStatus = Object.fromEntries((au || []).map((x) => [x.id, x]));
     const pending = S.profiles.filter((p) => !p.aktiv);
     const active = S.profiles.filter((p) => p.aktiv);
+    const unbest = (p) => S.authStatus[p.id] && !S.authStatus[p.id].email_confirmed_at;
+    const pendRow = (p) => `<div class="u-item pend" data-u="${p.id}"><div class="avatar">${h(initials(p.full_name))}</div>
+      <div class="body"><div class="name">${h(p.full_name)}</div><div class="mail">${h(p.email)}</div>
+        <div class="pend-st">${unbest(p) ? `${ic("alert")} E-Mail noch nicht bestätigt` : `${ic("check")} E-Mail bestätigt – wartet auf Freischaltung`}</div>
+        <div class="pend-btns">${unbest(p) ? `<button class="btn ghost small" data-resend="${h(p.email)}">${ic("refresh")} Bestätigungsmail erneut senden</button>` : `<button class="btn small" data-act="${p.id}">${ic("check")} Freischalten</button>`}</div>
+      </div></div>`;
     const row = (p) => `<div class="u-item" data-u="${p.id}"><div class="avatar">${h(initials(p.full_name))}</div>
       <div class="body"><div class="name">${h(p.full_name)} ${p.role === "admin" ? `<span class="badge p3">Admin</span>` : ""} ${p.alle_sehen && p.role !== "admin" ? `<span class="badge share">sieht alle</span>` : ""}</div><div class="mail">${h(p.email)}</div></div>
       ${!p.aktiv ? `<span class="badge offen">Inaktiv</span>` : counts(p.id)}</div>`;
     qs("#main").innerHTML = profilTabs("admin") + `
       <div class="btn-row" style="margin-bottom:14px"><button class="btn" id="nu">${ic("plus")} Mitarbeiter anlegen</button></div>
-      ${pending.length ? `<div class="section-title">Wartet auf Freischaltung / inaktiv (${pending.length})</div><div class="card">${pending.map(row).join("")}</div>` : ""}
+      ${pending.length ? `<div class="section-title">Wartet auf Freischaltung / inaktiv (${pending.length})</div><div class="card">${pending.map(pendRow).join("")}</div>` : ""}
       <div class="section-title">Aktive Benutzer (${active.length})</div>
       <div class="card">${active.map(row).join("")}</div>
       <div class="section-title">Standorte</div>
@@ -661,7 +669,14 @@
       if (error) return fail(error);
       S.cfg = { ...S.cfg, ueberfaellig_tage: t }; toast(`Überfällig ab ${t} Tagen gespeichert`);
     };
-    qsa("[data-u]").forEach((el) => (el.onclick = () => userSheet(S.profiles.find((p) => p.id === el.dataset.u))));
+    qsa("[data-u]").forEach((el) => (el.onclick = (e) => { if (e.target.closest("button")) return; userSheet(S.profiles.find((p) => p.id === el.dataset.u)); }));
+    qsa("[data-resend]").forEach((b) => (b.onclick = () => resendConfirm(b.dataset.resend, b)));
+    qsa("[data-act]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      const { error } = await sb.from("profiles").update({ aktiv: true }).eq("id", b.dataset.act);
+      if (error) { b.disabled = false; return fail(error); }
+      toast("Freigeschaltet"); adminView();
+    }));
   }
 
   // ---------- Auswertung ----------
@@ -789,6 +804,17 @@
     return "Pz-" + Array.from(r, (x) => a[x % a.length]).join("");
   }
 
+  async function resendConfirm(email, btn) {
+    if (btn) btn.disabled = true;
+    const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.href.split("#")[0] } });
+    if (btn) btn.disabled = false;
+    if (error) {
+      const m = /security purposes|rate limit|after \d+ seconds/i.test(error.message) ? "Bitte kurz warten – eine Mail wurde gerade erst verschickt." : error.message;
+      return toast(m, true);
+    }
+    toast(`Bestätigungsmail an ${email} gesendet`);
+  }
+
   async function userSheet(p) {
     const { data: sf } = await sb.from("standort_freigaben").select("standort_id").eq("user_id", p.id);
     const mine = (sf || []).map((x) => x.standort_id);
@@ -804,6 +830,7 @@
         <div class="check-list grp-list" id="usf" style="max-height:300px;overflow:auto">${groupBL(S.standorte).map(([b, l], i) => `<label class="grp-head"><input type="checkbox" data-grp="u${i}"><b>${h(b)}</b><small>${l.length}</small></label>
           ${l.map((s) => `<label class="grp-item"><input type="checkbox" data-in="u${i}" value="${s.id}" ${mine.includes(s.id) ? "checked" : ""}>${h(shortStandort(s.name))}</label>`).join("")}`).join("")}</div></div>
       <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="usv">Speichern</button></div>
+      ${S.authStatus?.[p.id] && !S.authStatus[p.id].email_confirmed_at ? `<div class="alert warn" style="margin-top:14px">${ic("alert")} E-Mail noch nicht bestätigt</div><button class="btn ghost small block" id="ures" style="margin-top:8px">${ic("refresh")} Bestätigungsmail erneut senden</button>` : ""}
       <div class="btn-row" style="margin-top:10px"><button class="btn ghost small" id="upw">Neues Passwort setzen</button>${self ? "" : `<button class="btn danger small" id="udl">Benutzer löschen</button>`}</div>`, (el, close) => {
       const allBox = qs("#usfall", el), usf = qs("#usf", el), boxes = qsa("#usf input[value]", el);
       const syncAll = () => { const n = boxes.filter((b) => b.checked).length; allBox.checked = n === boxes.length; allBox.indeterminate = n > 0 && n < boxes.length; };
@@ -822,6 +849,7 @@
         if (rem.length) { const r = await sb.from("standort_freigaben").delete().eq("user_id", p.id).in("standort_id", rem); if (r.error) return fail(r.error); }
         close(); toast("Gespeichert"); if (self) await loadMe(); adminView();
       };
+      if (qs("#ures", el)) qs("#ures", el).onclick = () => resendConfirm(p.email, qs("#ures", el));
       qs("#upw", el).onclick = async () => {
         const pw = prompt("Neues Passwort (min. 8 Zeichen):", genPw());
         if (!pw) return;

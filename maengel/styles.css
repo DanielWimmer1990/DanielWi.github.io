@@ -443,3 +443,10 @@ textarea.input { min-height: 110px; resize: vertical; }
 .badge-pop p { color: var(--muted); margin: 0 0 16px; }
 @keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
 .bstats span { white-space: nowrap; }
+
+/* Offene Einladungen */
+.u-item.pend { align-items: flex-start; }
+.pend-st { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #7A5710; margin-top: 4px; }
+.pend-st svg { width: 14px; height: 14px; }
+.pend-btns { margin-top: 8px; }
+.pend-btns .btn { min-height: 34px; font-size: 11px; padding: 6px 12px; }
