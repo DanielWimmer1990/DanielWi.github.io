@@ -728,15 +728,21 @@
     });
   }
 
+  const pzName = (n) => { n = String(n || "").trim().replace(/\s+/g, " "); if (!n) return ""; return /^padelzone\b/i.test(n) ? n.replace(/^padelzone/i, "PADELZONE") : "PADELZONE " + n; };
+
   function standorteSheet() {
     sheet(`<h3>Standorte</h3>
-      <form id="sa" class="comment-form" style="margin:0 0 12px"><input class="input" name="n" placeholder="Neuer Standort, z. B. Padelzone Salzburg" required><button class="btn small">Hinzufügen</button></form>
-      <div class="check-list">${S.standorte.map((s) => `<label><input type="checkbox" data-s="${s.id}" ${s.aktiv ? "checked" : ""}>${h(s.name)}</label>`).join("")}</div>
-      <p class="hint">Abgehakt = in der Auswahl sichtbar. Deaktivierte Standorte bleiben bei bestehenden Mängeln erhalten.</p>
+      <form id="sa" class="comment-form" style="margin:0 0 12px"><input class="input" name="n" placeholder="z. B. Salzburg" required><button class="btn small">Hinzufügen</button></form>
+      <p class="hint" style="margin:-4px 0 10px">„PADELZONE“ wird automatisch vorangestellt.</p>
+      <div class="check-list st-list">${S.standorte.map((s) => `<div class="st-row"><label><input type="checkbox" data-s="${s.id}" ${s.aktiv ? "checked" : ""}><span>${h(s.name)}</span></label>
+        <button class="st-edit" data-edit="${s.id}" aria-label="${h(s.name)} umbenennen">${ic("edit")}</button></div>`).join("")}</div>
+      <p class="hint">Abgehakt = in der Auswahl sichtbar. Deaktivierte Standorte bleiben bei bestehenden Mängeln erhalten. Mit dem Stift umbenennen – bestehende Mängel übernehmen den neuen Namen automatisch.</p>
       <div class="btn-row" style="margin-top:12px"><button class="btn ghost" data-close>Fertig</button></div>`, (el, close) => {
       qs("#sa", el).onsubmit = async (e) => {
         e.preventDefault();
-        const { error } = await sb.from("standorte").insert({ name: new FormData(e.target).get("n").trim() });
+        const name = pzName(new FormData(e.target).get("n"));
+        if (S.standorte.some((x) => x.name.toLowerCase() === name.toLowerCase())) return toast("Diesen Standort gibt es schon", true);
+        const { error } = await sb.from("standorte").insert({ name });
         if (error) return fail(error);
         await loadBase(); close(); standorteSheet(); toast("Standort hinzugefügt");
       };
@@ -744,6 +750,23 @@
         const { error } = await sb.from("standorte").update({ aktiv: c.checked }).eq("id", Number(c.dataset.s));
         if (error) return fail(error);
         const s = S.standorte.find((x) => x.id === Number(c.dataset.s)); if (s) s.aktiv = c.checked;
+      }));
+      qsa("[data-edit]", el).forEach((b) => (b.onclick = () => {
+        const st = S.standorte.find((x) => x.id === Number(b.dataset.edit));
+        const row = b.closest(".st-row");
+        row.innerHTML = `<form class="st-form"><input class="input" value="${h(st.name)}" required><button class="btn small">OK</button><button type="button" class="btn ghost small" data-x>✕</button></form>`;
+        const f = qs("form", row), inp = qs("input", row);
+        inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+        qs("[data-x]", row).onclick = () => { close(); standorteSheet(); };
+        f.onsubmit = async (e) => {
+          e.preventDefault();
+          const name = pzName(inp.value);
+          if (!name) return;
+          if (S.standorte.some((x) => x.id !== st.id && x.name.toLowerCase() === name.toLowerCase())) return toast("Diesen Namen gibt es schon", true);
+          const { error } = await sb.from("standorte").update({ name }).eq("id", st.id);
+          if (error) return fail(error);
+          await loadBase(); close(); standorteSheet(); toast("Standort umbenannt");
+        };
       }));
     });
   }

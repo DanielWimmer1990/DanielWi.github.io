@@ -322,3 +322,11 @@ textarea.input { min-height: 110px; resize: vertical; }
 .mini .t small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini .badge { flex: none; }
 .filters .input.set { border-color: var(--pz-accent); background: var(--surface); font-weight: 600; }
+
+/* Standorte bearbeiten */
+.st-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
+.st-row label { flex: 1; border-bottom: 0 !important; min-width: 0; }
+.st-edit { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.st-edit svg { width: 17px; height: 17px; }
+.st-form { display: flex; gap: 6px; padding: 8px 0; width: 100%; }
+.st-form .input { min-height: 40px; padding: 8px 10px; font-size: 15px; }
