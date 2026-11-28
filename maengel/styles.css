@@ -173,7 +173,9 @@ textarea.input { min-height: 110px; resize: vertical; }
 .m-item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--muted); }
 .m-item.p1::before { background: var(--danger); }
 .m-item.p2::before { background: var(--warn); }
-.m-item.done { opacity: .7; }
+.m-item.done { background: rgba(79,138,91,.08); border-color: rgba(79,138,91,.35); }
+.m-item.done::before { background: #4F8A5B; }
+.m-item.done .badge.erledigt { background: rgba(79,138,91,.16); color: #3F7449; }
 .m-item .thumb { width: 72px; height: 72px; border-radius: 10px; background: var(--surface-2); flex: none; overflow: hidden; display: grid; place-items: center; color: var(--muted); }
 .m-item .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .m-item .thumb svg { width: 26px; height: 26px; opacity: .5; }
