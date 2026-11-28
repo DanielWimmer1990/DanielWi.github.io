@@ -810,7 +810,8 @@
     const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.href.split("#")[0] } });
     if (btn) btn.disabled = false;
     if (error) {
-      const m = /security purposes|rate limit|after \d+ seconds/i.test(error.message) ? "Bitte kurz warten – eine Mail wurde gerade erst verschickt." : error.message;
+      const m = /rate limit exceeded/i.test(error.message) ? "Mail-Limit erreicht: Ohne eigenen Mailversand erlaubt Supabase nur ca. 2 Mails pro Stunde. Bitte später erneut versuchen."
+        : /security purposes|after \d+ seconds/i.test(error.message) ? "Bitte kurz warten – eine Mail wurde gerade erst verschickt." : error.message;
       return toast(m, true);
     }
     toast(`Bestätigungsmail an ${email} gesendet`);
