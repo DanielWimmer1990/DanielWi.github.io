@@ -450,3 +450,5 @@ textarea.input { min-height: 110px; resize: vertical; }
 .pend-st svg { width: 14px; height: 14px; }
 .pend-btns { margin-top: 8px; }
 .pend-btns .btn { min-height: 34px; font-size: 11px; padding: 6px 12px; }
+.auth .hero:not(:has(h1)) { flex-direction: column; align-items: center; gap: 10px; }
+.hero-sub { color: #fff; font-weight: 700; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; text-align: center; padding-left: .14em; }

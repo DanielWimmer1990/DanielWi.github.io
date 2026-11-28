@@ -165,6 +165,7 @@
       <div class="auth">
         <div class="hero">
           <img class="logo big" src="icons/logo.png" alt="padelzone">
+          <div class="hero-sub">Mängeldokumentation</div>
         </div>
         <div class="panel"><div class="panel-inner">
           <h2 style="margin:0 0 16px;font-size:20px;font-weight:800">${titles[mode]}</h2>
