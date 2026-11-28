@@ -763,7 +763,8 @@
       qsa("[data-edit]", el).forEach((b) => (b.onclick = () => {
         const st = S.standorte.find((x) => x.id === Number(b.dataset.edit));
         const row = b.closest(".st-row");
-        row.innerHTML = `<form class="st-form"><input class="input" value="${h(st.name)}" required><button class="btn small">OK</button><button type="button" class="btn ghost small" data-x>✕</button></form>`;
+        row.innerHTML = `<form class="st-form"><label class="label">Standort umbenennen</label><input class="input" value="${h(st.name)}" required>
+          <div class="st-btns"><button type="button" class="btn ghost small" data-x>Abbrechen</button><button class="btn small">Speichern</button></div></form>`;
         const f = qs("form", row), inp = qs("input", row);
         inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
         qs("[data-x]", row).onclick = () => { close(); standorteSheet(); };
