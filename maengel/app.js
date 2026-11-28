@@ -276,7 +276,7 @@
       const items = base.filter((m) => F.status === "aktiv" ? m.status !== "erledigt" : m.status === F.status)
         .sort((a, b) => archiv ? new Date(b.erledigt_at || b.updated_at) - new Date(a.erledigt_at || a.updated_at) : a.prioritaet - b.prioritaet || new Date(b.created_at) - new Date(a.created_at));
 
-      const usedStandorte = S.standorte.filter((s) => S.list.some((m) => m.standort_id === s.id));
+      const usedStandorte = S.standorte.filter((s) => s.aktiv || S.list.some((m) => m.standort_id === s.id));
       qs("#main").innerHTML = `
         <div class="stats">
           <button class="stat s-offen ${F.status === "offen" && !F.prio ? "on" : ""}" data-st="offen"><div class="v">${cnt.offen}</div><div class="k">Offen</div></button>
