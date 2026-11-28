@@ -269,7 +269,7 @@
       if (error) throw error;
       S.list = data;
       setBadge(data.filter(meinOffen).length);
-      setTimeout(askPushOnce, 1200);
+      setTimeout(ensurePush, 1200);
     } catch (e) { fail(e); qs("#main").innerHTML = `<div class="empty"><b>Laden fehlgeschlagen</b>${h(e.message)}</div>`; return; }
 
     const anyOthers = S.list.some((m) => m.created_by !== S.me.id);
@@ -1063,17 +1063,21 @@
   async function renderPushCard() {
     const el = qs("#pushcard"); if (!el) return;
     const st = await pushStatus().catch(() => "unsupported");
-    const txt = {
-      on: `<div class="alert ok" style="margin-bottom:10px">${ic("check")} Auf diesem Gerät aktiv</div><button class="btn ghost small" id="pushoff">Ausschalten</button>`,
-      off: `<p style="margin:0 0 10px">Nachricht aufs Handy, sobald dir ein Mangel zugewiesen wird${isAdmin() ? " oder ein neuer Mangel erfasst wird" : ""}.</p><button class="btn small" id="pushon">🔔 Benachrichtigungen aktivieren</button>`,
-      denied: `<p class="hint" style="margin:0">Benachrichtigungen sind für diese Seite blockiert. In den Einstellungen des Browsers bzw. Handys für „padelzone-maengel.netlify.app“ wieder erlauben.</p>`,
-      unsupported: istIOS() && !istStandalone()
-        ? `<p class="hint" style="margin:0">Auf dem iPhone funktionieren Benachrichtigungen nur, wenn die App über <b>Teilen → „Zum Home-Bildschirm“</b> installiert und von dort geöffnet wird (ab iOS 16.4).</p>`
-        : `<p class="hint" style="margin:0">Dieser Browser unterstützt keine Benachrichtigungen. Bitte Chrome oder Samsung Internet verwenden.</p>`,
-    }[st];
-    el.innerHTML = `<h2>Benachrichtigungen</h2>${txt}`;
+    const an = S.me.push_aktiv !== false;
+    let hinweis = "";
+    if (an && st === "off") hinweis = `<div class="alert warn" style="margin-top:10px">${ic("alert")} Auf diesem Handy noch nicht erlaubt.</div><button class="btn small" id="pushon" style="margin-top:8px">🔔 Jetzt erlauben</button>`;
+    if (an && st === "denied") hinweis = `<p class="hint" style="margin:10px 0 0">Benachrichtigungen sind auf diesem Handy blockiert. In den Einstellungen des Browsers bzw. Handys für „padelzone-maengel.netlify.app“ wieder erlauben.</p>`;
+    if (an && st === "unsupported") hinweis = istIOS() && !istStandalone()
+      ? `<p class="hint" style="margin:10px 0 0">Auf dem iPhone funktionieren Push-Nachrichten nur, wenn die App über <b>Teilen → „Zum Home-Bildschirm“</b> installiert und von dort geöffnet wird (ab iOS 16.4).</p>`
+      : `<p class="hint" style="margin:10px 0 0">Dieser Browser unterstützt keine Push-Nachrichten. Bitte Chrome oder Samsung Internet verwenden.</p>`;
+    el.innerHTML = `<h2>Benachrichtigungen</h2>
+      <label class="switch"><input type="checkbox" id="pushsw" ${an ? "checked" : ""}><span>Push-Nachrichten aufs Handy<small>Bei Zuweisung eines Mangels${isAdmin() ? " und bei neuen Mängeln" : ""}.</small></span></label>${hinweis}`;
+    qs("#pushsw").onchange = async (e) => {
+      if (e.target.checked) { await sb.from("profiles").update({ push_aktiv: true }).eq("id", S.me.id); S.me.push_aktiv = true; if (pushSupported() && Notification.permission !== "denied") await enablePush(); }
+      else await disablePush();
+      renderPushCard();
+    };
     if (qs("#pushon")) qs("#pushon").onclick = async () => { await enablePush(); renderPushCard(); };
-    if (qs("#pushoff")) qs("#pushoff").onclick = async () => { await disablePush(); renderPushCard(); };
   }
 
   async function renderBadges() {
@@ -1185,6 +1189,7 @@
     const j = sub.toJSON();
     const { error } = await sb.from("push_subscriptions").upsert({ user_id: S.me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: "endpoint" });
     if (error) { fail(error); return false; }
+    if (S.me.push_aktiv === false) { await sb.from("profiles").update({ push_aktiv: true }).eq("id", S.me.id); S.me.push_aktiv = true; }
     toast("Benachrichtigungen aktiviert");
     return true;
   }
@@ -1192,16 +1197,29 @@
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     if (sub) { await sb.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+    await sb.from("profiles").update({ push_aktiv: false }).eq("id", S.me.id); S.me.push_aktiv = false;
     toast("Benachrichtigungen ausgeschaltet");
   }
-  // Einmalige Nachfrage nach dem Login
-  async function askPushOnce() {
-    if (lget("pz_push_asked") || !pushSupported() || Notification.permission !== "default") return;
-    if ((await pushStatus()) === "on") return;
-    lset("pz_push_asked", "1");
-    sheet(`<div class="badge-pop"><div class="bp-icon">🔔</div><h3>Benachrichtigungen erlauben?</h3>
-      <p>Dann bekommst du eine Nachricht aufs Handy, sobald dir ein Mangel zugewiesen wird.</p>
-      <div class="btn-row"><button class="btn ghost" data-close>Später</button><button class="btn" id="pushyes">Erlauben</button></div></div>`, (el, close) => {
+  // Push ist standardmäßig an: still anmelden, wenn erlaubt; sonst bei jedem App-Start nachfragen, bis der Nutzer selbst ausschaltet
+  let pushAsked = false;
+  async function ensurePush() {
+    if (!S.me?.aktiv || S.me.push_aktiv === false || !pushSupported()) return;
+    if (Notification.permission === "granted") {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(CFG.vapidPublic) });
+        const j = sub.toJSON();
+        await sb.from("push_subscriptions").upsert({ user_id: S.me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: "endpoint" });
+      } catch (e) { console.warn("Push-Anmeldung fehlgeschlagen", e); }
+      return;
+    }
+    if (Notification.permission !== "default" || pushAsked) return;
+    pushAsked = true;
+    sheet(`<div class="badge-pop"><div class="bp-icon">🔔</div><h3>Benachrichtigungen erlauben</h3>
+      <p>Damit du eine Nachricht aufs Handy bekommst, sobald dir ein Mangel zugewiesen wird, bitte einmal erlauben.</p>
+      <button class="btn block" id="pushyes">Erlauben</button>
+      <button class="linkbtn" data-close style="margin-top:8px">Später</button></div>`, (el, close) => {
       qs("#pushyes", el).onclick = async () => { close(); await enablePush(); };
     });
   }
