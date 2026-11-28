@@ -578,14 +578,30 @@
     if (!isAdmin()) { location.hash = "#/"; return; }
     shell({ title: "Verwaltung", body: loading() });
     await loadBase();
+    const { data: zug, error: zerr } = await sb.from("maengel")
+      .select("id, nr, status, prioritaet, ort, beschreibung, zugewiesen_an, created_at, erledigt_at, updated_at, standorte(name)")
+      .not("zugewiesen_an", "is", null);
+    if (zerr) fail(zerr);
+    S.assigned = zug || [];
+    const stats = {};
+    S.assigned.forEach((m) => { const s = (stats[m.zugewiesen_an] ||= { offen: 0, in_bearbeitung: 0, erledigt: 0 }); s[m.status]++; });
+    const counts = (id) => { const s = stats[id]; if (!s) return ""; return `<div class="u-counts">
+      <span class="c-offen" title="Offen">${s.offen}</span><span class="c-arbeit" title="In Arbeit">${s.in_bearbeitung}</span><span class="c-erledigt" title="Erledigt">${s.erledigt}</span></div>`; };
     const pending = S.profiles.filter((p) => !p.aktiv);
     const active = S.profiles.filter((p) => p.aktiv);
     const row = (p) => `<div class="u-item" data-u="${p.id}"><div class="avatar">${h(initials(p.full_name))}</div>
       <div class="body"><div class="name">${h(p.full_name)} ${p.role === "admin" ? `<span class="badge p3">Admin</span>` : ""} ${p.alle_sehen && p.role !== "admin" ? `<span class="badge share">sieht alle</span>` : ""}</div><div class="mail">${h(p.email)}</div></div>
-      ${!p.aktiv ? `<span class="badge offen">Inaktiv</span>` : ""}</div>`;
+      ${!p.aktiv ? `<span class="badge offen">Inaktiv</span>` : counts(p.id)}</div>`;
     qs("#main").innerHTML = `
       <div class="btn-row" style="margin-bottom:14px"><button class="btn" id="nu">${ic("plus")} Mitarbeiter anlegen</button></div>
       ${pending.length ? `<div class="section-title">Wartet auf Freischaltung / inaktiv (${pending.length})</div><div class="card">${pending.map(row).join("")}</div>` : ""}
+      <div class="section-title">Zuständigkeiten</div>
+      <div class="card zust">${Object.keys(stats).length ? `
+        <div class="zust-head"><span>Mitarbeiter</span><span class="c-offen">Offen</span><span class="c-arbeit">In Arbeit</span><span class="c-erledigt">Erledigt</span></div>
+        ${Object.entries(stats).map(([id, s]) => ({ id, s, n: nameOf(id) })).sort((x, y) => (y.s.offen + y.s.in_bearbeitung) - (x.s.offen + x.s.in_bearbeitung) || x.n.localeCompare(y.n, "de"))
+          .map(({ id, s, n }) => `<button class="zust-row" data-zu="${id}"><span class="n">${h(n)}</span><span class="c-offen">${s.offen}</span><span class="c-arbeit">${s.in_bearbeitung}</span><span class="c-erledigt">${s.erledigt}</span></button>`).join("")}
+        <p class="hint" style="margin:8px 0 0">Antippen zeigt die einzelnen Mängel.</p>`
+        : `<p class="hint" style="margin:0">Noch keine Mängel zugewiesen.</p>`}</div>
       <div class="section-title">Aktive Benutzer (${active.length})</div>
       <div class="card">${active.map(row).join("")}</div>
       <div class="section-title">Standorte</div>
@@ -593,6 +609,24 @@
     qs("#nu").onclick = newUserSheet;
     qs("#sto").onclick = standorteSheet;
     qsa("[data-u]").forEach((el) => (el.onclick = () => userSheet(S.profiles.find((p) => p.id === el.dataset.u))));
+    qsa("[data-zu]").forEach((el) => (el.onclick = () => assignedSheet(el.dataset.zu)));
+  }
+
+  function assignedSheet(uid) {
+    const list = (S.assigned || []).filter((m) => m.zugewiesen_an === uid);
+    const akt = list.filter((m) => m.status !== "erledigt").sort((a, b) => a.prioritaet - b.prioritaet || new Date(a.created_at) - new Date(b.created_at));
+    const erl = list.filter((m) => m.status === "erledigt").sort((a, b) => new Date(b.erledigt_at || b.updated_at) - new Date(a.erledigt_at || a.updated_at));
+    const li = (m) => `<a class="mini" href="#/mangel/${m.id}" data-close>
+      <span class="badge ${m.status}">${m.status === "in_bearbeitung" ? "In Arbeit" : STATUS[m.status]}</span>
+      <span class="t"><b>#${m.nr} ${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</b><small>${h(m.beschreibung)}</small></span>
+      ${m.prioritaet === 1 && m.status !== "erledigt" ? `<span class="badge p1">!</span>` : ""}</a>`;
+    sheet(`<h3>${h(nameOf(uid))}</h3>
+      <p class="hint" style="margin-top:-8px">${list.length} zugewiesen · ${akt.length} aktuell · ${erl.length} erledigt</p>
+      <div class="label" style="margin-top:12px">Offen & in Arbeit (${akt.length})</div>
+      ${akt.length ? akt.map(li).join("") : `<p class="hint">Keine aktuellen Mängel.</p>`}
+      <div class="label" style="margin-top:16px">Erledigt (${erl.length})</div>
+      ${erl.length ? erl.map(li).join("") : `<p class="hint">Noch nichts erledigt.</p>`}
+      <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Schließen</button></div>`);
   }
 
   async function callAdmin(body) {

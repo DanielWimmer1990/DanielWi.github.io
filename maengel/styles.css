@@ -303,3 +303,21 @@ textarea.input { min-height: 110px; resize: vertical; }
 .archiv-link b { background: rgba(79,138,91,.12); color: #4F8A5B; border-radius: 999px; padding: 2px 10px; font-size: 13px; }
 .filter-hint { font-size: 13px; color: var(--muted); margin: -4px 4px 10px; }
 .filter-hint .linkbtn { padding: 0; font-size: 13px; }
+
+/* Admin: Zuständigkeiten */
+.u-counts { display: flex; gap: 4px; flex: none; }
+.u-counts span, .zust-row span:not(.n) { min-width: 26px; text-align: center; border-radius: 8px; padding: 2px 6px; font-weight: 800; font-size: 13px; }
+.c-offen { color: #C8553D; } .c-arbeit { color: #C08A1E; } .c-erledigt { color: #4F8A5B; }
+.u-counts .c-offen, .zust-row .c-offen { background: rgba(200,85,61,.10); }
+.u-counts .c-arbeit, .zust-row .c-arbeit { background: rgba(192,138,30,.12); }
+.u-counts .c-erledigt, .zust-row .c-erledigt { background: rgba(79,138,91,.12); }
+.zust-head, .zust-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 48px; gap: 5px; align-items: center; }
+.zust-head { font-size: 10px; font-weight: 700; color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.zust-head span:not(:first-child) { text-align: center; }
+.zust-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.zust-row .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.mini .t { flex: 1; min-width: 0; }
+.mini .t b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini .t small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini .badge { flex: none; }
