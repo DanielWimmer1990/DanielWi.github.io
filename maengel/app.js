@@ -1077,7 +1077,7 @@
       else await disablePush();
       renderPushCard();
     };
-    if (qs("#pushon")) qs("#pushon").onclick = async () => { await enablePush(); renderPushCard(); };
+    if (qs("#pushon")) qs("#pushon").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "Warte auf Bestätigung…"; await enablePush(); renderPushCard(); };
   }
 
   async function renderBadges() {
@@ -1181,7 +1181,14 @@
   }
   async function enablePush() {
     if (!pushSupported()) { toast(istIOS() && !istStandalone() ? "Auf dem iPhone zuerst die App über „Teilen → Zum Home-Bildschirm“ installieren und von dort öffnen." : "Dieser Browser unterstützt keine Benachrichtigungen.", true); return false; }
-    const perm = await Notification.requestPermission();
+    let perm;
+    try {
+      // Manche Browser (z. B. Samsung Internet als Web-App) zeigen kein Fenster und antworten nie -> nach 6 s Anleitung zeigen
+      perm = await Promise.race([
+        new Promise((res) => { const r = Notification.requestPermission(res); if (r && r.then) r.then(res); }),
+        new Promise((res) => setTimeout(() => res("timeout"), 6000)),
+      ]);
+    } catch (e) { perm = "error"; }
     if (perm !== "granted") { pushHilfe(perm); return false; }
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
@@ -1194,11 +1201,13 @@
     return true;
   }
   function pushHilfe(perm) {
-    const samsung = /SamsungBrowser/i.test(navigator.userAgent), ios = istIOS();
+    const samsung = /SamsungBrowser/i.test(navigator.userAgent), ios = istIOS(), app = istStandalone();
     const schritte = ios ? `
         <li>iPhone-<b>Einstellungen</b> öffnen → <b>Mitteilungen</b>.</li>
         <li>In der Liste <b>PZ Mängel</b> wählen und <b>Mitteilungen erlauben</b> einschalten.</li>
         <li>App neu öffnen.</li>` : samsung ? `
+        ${app ? `<li><b>Am einfachsten:</b> Android-<b>Einstellungen</b> → <b>Apps</b> → <b>PZ Mängel</b> → <b>Benachrichtigungen</b> → <b>Benachrichtigungen zulassen</b> einschalten. Danach die App neu öffnen – fertig.</li>
+        <li>Falls „PZ Mängel“ dort nicht aufscheint:</li>` : ""}
         <li>In Samsung Internet unten rechts auf <b>☰ Menü</b> → <b>Einstellungen</b> → <b>Websites und Downloads</b> (bzw. <b>Datenschutz</b>) → <b>Benachrichtigungen</b>.</li>
         <li><b>„Websites dürfen fragen“</b> einschalten und – falls aufgeführt – <b>padelzone-maengel.netlify.app</b> auf <b>Erlauben</b> stellen.</li>
         <li>Prüfen: Android-<b>Einstellungen</b> → <b>Apps</b> → <b>Samsung Internet</b> → <b>Benachrichtigungen</b> → <b>an</b>.</li>
@@ -1208,7 +1217,7 @@
         <li>Prüfen: Android-<b>Einstellungen</b> → <b>Apps</b> → <b>Chrome</b> → <b>Benachrichtigungen</b> → <b>an</b>.</li>
         <li>App neu öffnen.</li>`;
     sheet(`<h3>Benachrichtigungen noch nicht erlaubt</h3>
-      <p class="hint" style="margin-top:-6px">${perm === "denied" ? "Der Browser hat Benachrichtigungen für diese Seite blockiert." : "Das Erlauben-Fenster des Browsers wurde geschlossen oder nicht angezeigt."} So schaltest du sie frei:</p>
+      <p class="hint" style="margin-top:-6px">${perm === "denied" ? "Benachrichtigungen sind für diese App blockiert." : perm === "timeout" ? "Das Handy hat kein Erlauben-Fenster angezeigt." : "Das Erlauben-Fenster wurde geschlossen oder nicht angezeigt."} So schaltest du sie frei:</p>
       <ol class="steps">${schritte}</ol>
       <button class="btn block" data-close>Verstanden</button>`);
   }
@@ -1260,7 +1269,7 @@
       .eq("zugewiesen_an", S.me.id).neq("status", "erledigt").or(`geplant_fuer.is.null,geplant_fuer.lte.${today}`);
     if (!error) setBadge(count || 0);
   }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshBadge(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { refreshBadge(); ensurePush(); renderPushCard(); } });
 
   async function boot() {
     hashError();
