@@ -12,14 +12,18 @@ Kann am Handy auf den Startbildschirm gelegt werden.
   - Edge Functions: `notify` (E-Mail bei neuem Mangel über Resend), `admin-users` (Benutzer anlegen, Passwort setzen, löschen)
 
 ## Erste Schritte
-1. Seite öffnen und über **„Zugang beantragen“** registrieren. **Das erste Konto wird automatisch Admin.**
-2. Im Admin-Bereich Mitarbeiter mit E-Mail und Startpasswort anlegen. Diese Konten sind sofort aktiv.
-   Selbst registrierte Konten müssen von einem Admin freigeschaltet werden.
-3. **E-Mail-Benachrichtigung aktivieren:** Konto bei resend.com anlegen, Domain verifizieren und API-Key erzeugen.
+1. Admins: Daniel Wimmer (dw@padelzone.at) und Markus Krocker (m.krocker@padelzone.at).
+2. Registrierung: Name, E-Mail und Passwort (zweimal) eingeben, dann den Link in der Bestätigungs-Mail anklicken.
+   Adressen mit **@padelzone.at** sind danach sofort aktiv, alle anderen schaltet ein Admin frei.
+   Admins können Mitarbeiter auch direkt mit Startpasswort anlegen (sofort aktiv, ohne Mail).
+3. **Wichtig für Bestätigungs-Mails:** Der eingebaute Mailversand von Supabase stellt nur an Mitglieder des
+   Supabase-Teams zu. Für alle Mitarbeiter unter *Authentication → Emails → SMTP Settings* eigenes SMTP eintragen
+   (z. B. Resend: Host `smtp.resend.com`, Port 465, Benutzer `resend`, Passwort = API-Key).
+4. **E-Mail-Benachrichtigung aktivieren:** Konto bei resend.com anlegen, Domain verifizieren und API-Key erzeugen.
    In Supabase unter *Edge Functions → Secrets* setzen:
    - `RESEND_API_KEY` = der API-Key
    - `MAIL_FROM` = z. B. `PADELZONE Mängel <maengel@padelzone.at>`
-4. In Supabase unter *Authentication → URL Configuration* die **Site URL** auf die Adresse der App setzen
+5. In Supabase unter *Authentication → URL Configuration* die **Site URL** auf die Adresse der App setzen
    (für die Links in den Mails zum Bestätigen und Zurücksetzen).
 
 ## Anpassen

@@ -150,7 +150,7 @@
 
   // ---------- Auth screens ----------
   function authView(mode = "login", msg = "") {
-    const titles = { login: "Anmelden", register: "Zugang beantragen", forgot: "Passwort vergessen" };
+    const titles = { login: "Anmelden", register: "Registrieren", forgot: "Passwort vergessen" };
     $app.innerHTML = `
       <div class="auth">
         <div class="hero">
@@ -164,13 +164,14 @@
           <form id="authForm" autocomplete="on">
             ${mode === "register" ? `<div class="field"><label for="fn">Vor- und Nachname</label><input class="input" id="fn" name="name" required autocomplete="name"></div>` : ""}
             <div class="field"><label for="em">E-Mail</label><input class="input" id="em" type="email" name="email" required autocomplete="username" inputmode="email"></div>
-            ${mode !== "forgot" ? `<div class="field"><label for="pw">Passwort</label><input class="input" id="pw" type="password" name="password" required minlength="8" autocomplete="${mode === "login" ? "current-password" : "new-password"}"></div>` : ""}
-            <button class="btn block" type="submit">${mode === "login" ? "Einloggen" : mode === "register" ? "Zugang beantragen" : "Link senden"}</button>
+            ${mode !== "forgot" ? `<div class="field"><label for="pw">Passwort</label><input class="input" id="pw" type="password" name="password" required minlength="8" autocomplete="${mode === "login" ? "current-password" : "new-password"}">${mode === "register" ? `<div class="hint">Mindestens 8 Zeichen</div>` : ""}</div>` : ""}
+            ${mode === "register" ? `<div class="field"><label for="pw2">Passwort wiederholen</label><input class="input" id="pw2" type="password" name="password2" required minlength="8" autocomplete="new-password"></div>` : ""}
+            <button class="btn block" type="submit">${mode === "login" ? "Einloggen" : mode === "register" ? "Registrieren" : "Link senden"}</button>
           </form>
           <div class="center" style="margin-top:14px;display:flex;flex-direction:column;gap:2px">
             ${mode !== "login" ? `<button class="linkbtn" data-mode="login">Zurück zum Login</button>` : `
               <button class="linkbtn" data-mode="forgot">Passwort vergessen?</button>
-              <button class="linkbtn" data-mode="register">Noch kein Zugang? Hier beantragen</button>`}
+              <button class="linkbtn" data-mode="register">Noch kein Zugang? Jetzt registrieren</button>`}
           </div>
         </div></div>
       </div>`;
@@ -185,10 +186,17 @@
           const { error } = await sb.auth.signInWithPassword({ email, password: f.get("password") });
           if (error) throw new Error(error.message === "Invalid login credentials" ? "E-Mail oder Passwort falsch" : error.message);
         } else if (mode === "register") {
+          if (String(f.get("password")).length < 8) throw new Error("Das Passwort muss mindestens 8 Zeichen haben");
+          if (f.get("password") !== f.get("password2")) throw new Error("Die Passwörter stimmen nicht überein");
           const { data, error } = await sb.auth.signUp({ email, password: f.get("password"),
             options: { data: { full_name: String(f.get("name")).trim() }, emailRedirectTo: location.href.split("#")[0] } });
-          if (error) throw error;
-          if (!data.session) authView("login", "Fast geschafft: Bitte bestätige deine E-Mail-Adresse über den Link, den wir dir geschickt haben. Danach schaltet ein Admin deinen Zugang frei.");
+          if (error) throw new Error(/already registered/i.test(error.message) ? "Diese E-Mail-Adresse ist bereits registriert" : error.message);
+          if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error("Diese E-Mail-Adresse ist bereits registriert");
+          if (!data.session) {
+            const intern = /@padelzone\.at$/i.test(email);
+            authView("login", `Fast geschafft! Wir haben dir eine E-Mail an ${email} geschickt. Klicke auf den Link darin, um deine Registrierung abzuschließen.` +
+              (intern ? " Danach kannst du dich sofort einloggen." : " Danach schaltet ein Admin deinen Zugang frei."));
+          }
         } else {
           const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
           if (error) throw error;
@@ -719,7 +727,16 @@
     } catch (e) { fail(e); }
   }
 
+  function hashError() {
+    const m = location.hash.match(/error_description=([^&]+)/);
+    if (!m) return;
+    const d = decodeURIComponent(m[1].replace(/\+/g, " "));
+    history.replaceState(null, "", location.pathname);
+    toast(/expired|invalid/i.test(d) ? "Der Link ist abgelaufen oder wurde schon verwendet. Bitte einloggen oder neu anfordern." : d, true);
+  }
+
   async function boot() {
+    hashError();
     const { data } = await sb.auth.getSession();
     S.session = data.session;
     if (S.session) {
