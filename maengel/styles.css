@@ -418,3 +418,28 @@ textarea.input { min-height: 110px; resize: vertical; }
 .stats.four .stat .k { font-size: 10.5px; }
 .stats.alerts.one { grid-template-columns: 1fr; }
 @media (max-width: 345px) { .stats.four .stat .k { font-size: 9.5px; } .stats.four .stat { padding-left: 5px; padding-right: 2px; } }
+
+/* Abzeichen */
+.bcount { float: right; background: rgba(240,128,24,.15); color: #8A4A10; border-radius: 999px; padding: 2px 10px; font-size: 12px; letter-spacing: 0; }
+.bstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; margin-bottom: 14px; }
+.bstats b { display: block; font-size: 17px; font-weight: 800; }
+.bstats span { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+.bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bdg { position: relative; border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px 8px; text-align: center; background: var(--surface-2); }
+.bdg .bi { font-size: 26px; line-height: 1.1; filter: grayscale(1); opacity: .45; }
+.bdg .bn { font-weight: 800; font-size: 11.5px; overflow-wrap: anywhere; hyphens: auto; margin-top: 4px; color: var(--muted); }
+.bdg .bd { font-size: 10px; color: var(--muted); line-height: 1.25; margin-top: 2px; }
+.bdg.ok { background: rgba(240,128,24,.09); border-color: rgba(240,128,24,.45); }
+.bdg.ok .bi { filter: none; opacity: 1; }
+.bdg.ok .bn { color: var(--ink); }
+.bdg .bok { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--pz-accent); color: #000; display: grid; place-items: center; }
+.bdg .bok svg { width: 11px; height: 11px; }
+.bprog { height: 5px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 6px 4px 2px; }
+.bprog i { display: block; height: 100%; background: var(--pz-accent); border-radius: 999px; }
+.bpn { font-size: 10px; color: var(--muted); font-weight: 700; }
+.badge-pop { text-align: center; padding: 8px 4px 0; }
+.badge-pop .bp-icon { font-size: 64px; line-height: 1; animation: pop .5s ease; }
+.badge-pop h3 { margin: 10px 0 4px; }
+.badge-pop p { color: var(--muted); margin: 0 0 16px; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
+.bstats span { white-space: nowrap; }

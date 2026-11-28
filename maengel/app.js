@@ -575,6 +575,7 @@
       const { error } = await sb.from("maengel").update({ status: b.dataset.v }).eq("id", id);
       if (error) return fail(error);
       toast(`Status: ${STATUS[b.dataset.v]}`); detailView(id);
+      if (b.dataset.v === "erledigt") checkNewBadges();
     }));
     qs("#cf").onsubmit = async (e) => {
       e.preventDefault();
@@ -910,12 +911,82 @@
     });
   }
 
+  // ---------- Abzeichen ----------
+  async function badgeData() {
+    const id = S.me.id;
+    const { data, error } = await sb.from("maengel").select("id, status, prioritaet, created_at, erledigt_at, zugewiesen_an, created_by")
+      .or(`zugewiesen_an.eq.${id},created_by.eq.${id}`);
+    if (error) throw error;
+    const mine = data.filter((m) => m.zugewiesen_an === id);
+    const done = mine.filter((m) => m.status === "erledigt" && m.erledigt_at);
+    const dur = (m) => new Date(m.erledigt_at) - new Date(m.created_at);
+    const st = {
+      done: done.length,
+      fast1: done.filter((m) => dur(m) <= TAG).length,
+      fast7: done.filter((m) => dur(m) <= 7 * TAG).length,
+      prio1: done.filter((m) => m.prioritaet === 1).length,
+      gemeldet: data.filter((m) => m.created_by === id).length,
+      ueberJetzt: mine.filter(istUeber).length,
+      avg: done.length ? done.reduce((s, m) => s + dur(m), 0) / done.length : null,
+      woche: done.filter((m) => Date.now() - new Date(m.erledigt_at) < 7 * TAG).length,
+    };
+    const B = (key, icon, name, desc, have, need) => ({ key, icon, name, desc, have: Math.min(have, need), need, ok: have >= need });
+    const badges = [
+      B("first", "🎉", "Los geht's", "Ersten Mangel erledigt", st.done, 1),
+      B("d5", "✋", "Anpacker", "5 Mängel erledigt", st.done, 5),
+      B("d10", "🔟", "Zehner", "10 Mängel erledigt", st.done, 10),
+      B("d25", "🏆", "Profi", "25 Mängel erledigt", st.done, 25),
+      B("d50", "👑", "Legende", "50 Mängel erledigt", st.done, 50),
+      B("f1", "⚡", "Blitzschnell", "Mangel innerhalb 24 Std. erledigt", st.fast1, 1),
+      B("f7", "🚀", "Flott", "5 Mängel innerhalb 7 Tagen erledigt", st.fast7, 5),
+      B("f20", "🎯", "Speed-Profi", "20 Mängel innerhalb 7 Tagen erledigt", st.fast7, 20),
+      B("p1", "🔥", "Feuerwehr", "3 dringende Mängel erledigt", st.prio1, 3),
+      B("g5", "👀", "Adlerauge", "5 Mängel gemeldet", st.gemeldet, 5),
+      B("g20", "🦅", "Spürnase", "20 Mängel gemeldet", st.gemeldet, 20),
+      B("clean", "🛡️", "Alles im Griff", "Mind. 5 erledigt und nichts überfällig", st.done >= 5 && st.ueberJetzt === 0 ? 1 : 0, 1),
+    ];
+    return { st, badges };
+  }
+  // Meldet neu erreichte Abzeichen (Vergleich mit dem zuletzt gesehenen Stand auf diesem Gerät)
+  async function checkNewBadges(silent = false) {
+    try {
+      const { badges } = await badgeData();
+      const key = "pz_badges_" + S.me.id, prev = lget(key);
+      const ok = badges.filter((b) => b.ok).map((b) => b.key);
+      lset(key, JSON.stringify(ok));
+      if (silent || prev == null) return badges;
+      const seen = JSON.parse(prev || "[]");
+      const neu = badges.filter((b) => b.ok && !seen.includes(b.key));
+      if (neu.length) setTimeout(() => badgePopup(neu), 400);
+      return badges;
+    } catch (e) { console.warn(e); return null; }
+  }
+  function badgePopup(list) {
+    sheet(`<div class="badge-pop">${list.map((b) => `<div class="bp-icon">${b.icon}</div><h3>Neues Abzeichen!</h3><p><b>${h(b.name)}</b><br>${h(b.desc)}</p>`).join("")}
+      <button class="btn block" data-close>Super!</button></div>`);
+  }
+
+  async function renderBadges() {
+    const el = qs("#badgecard"); if (!el) return;
+    let d; try { d = await badgeData(); } catch (e) { el.innerHTML = `<h2>Meine Abzeichen</h2><p class="hint">Konnte nicht geladen werden.</p>`; return; }
+    lset("pz_badges_" + S.me.id, JSON.stringify(d.badges.filter((b) => b.ok).map((b) => b.key)));
+    const { st, badges } = d, n = badges.filter((b) => b.ok).length;
+    if (!qs("#badgecard")) return;
+    qs("#badgecard").innerHTML = `<h2>Meine Abzeichen <span class="bcount">${n} / ${badges.length}</span></h2>
+      <div class="bstats"><div><b>${st.done}</b><span>erledigt</span></div><div><b>${st.fast7}</b><span>≤ 7 Tage</span></div><div><b>${st.avg == null ? "–" : fmtDauer(st.avg)}</b><span>Ø Dauer</span></div><div><b>${st.woche}</b><span>7 Tage</span></div></div>
+      <div class="bgrid">${badges.map((b) => `<div class="bdg ${b.ok ? "ok" : ""}" title="${h(b.desc)}">
+        <div class="bi">${b.icon}</div><div class="bn">${h(b.name)}</div><div class="bd">${h(b.desc)}</div>
+        ${b.ok ? `<div class="bok">${ic("check")}</div>` : `<div class="bprog"><i style="width:${Math.round((b.have / b.need) * 100)}%"></i></div><div class="bpn">${b.have} / ${b.need}</div>`}</div>`).join("")}</div>
+      <p class="hint" style="margin:10px 0 0">Zählt Mängel, die dir zugewiesen sind und erledigt wurden. Die Dauer wird ab Erfassung gemessen.</p>`;
+  }
+
   // ---------- Profil ----------
   function profileView() {
     const theme = lget("pz_theme") || "auto";
     shell({ title: "Mein Profil", body: profilTabs("profil") + `
       <div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:52px;height:52px;font-size:18px">${h(initials(S.me.full_name))}</div>
         <div><div style="font-weight:800;font-size:17px">${h(S.me.full_name)}</div><div class="hint" style="margin:0">${h(S.me.email)} · ${S.me.role === "admin" ? "Admin" : "Mitarbeiter"}</div></div></div>
+      <div class="card" id="badgecard"><h2>Meine Abzeichen</h2>${loading()}</div>
       <div class="card"><h2>Einstellungen</h2>
         <div class="field"><label>Name</label><input class="input" id="pn" value="${h(S.me.full_name)}"></div>
         <label class="switch"><input type="checkbox" id="pb" ${S.me.benachrichtigen ? "checked" : ""}><span>E-Mail-Bestätigung für meine Mängel</span></label>
@@ -941,6 +1012,7 @@
       e.target.reset(); toast("Passwort geändert");
     };
     qs("#lo").onclick = () => sb.auth.signOut();
+    renderBadges();
   }
 
   function applyTheme() {
