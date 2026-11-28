@@ -8,11 +8,15 @@
   const BUCKET = "maengel-fotos";
   const $app = document.getElementById("app");
 
+  const TAG = 86400000;
+  const tageOffen = (m) => Math.floor((Date.now() - new Date(m.created_at)) / TAG);
+  const istUeber = (m) => m.status !== "erledigt" && tageOffen(m) > (S.cfg?.ueberfaellig_tage ?? 7);
+  const fmtDauer = (ms) => { const d = ms / TAG; return d < 1 ? (ms < 3600000 ? "< 1 Std." : Math.round(ms / 3600000) + " Std.") : (d < 10 ? d.toFixed(1).replace(".", ",") : Math.round(d)) + (d < 1.05 ? " Tag" : " Tage"); };
   const STATUS = { offen: "Offen", in_bearbeitung: "In Bearbeitung", erledigt: "Erledigt" };
   const PRIO = { 1: "dringend", 2: "wichtig", 3: "nachrangig" };
 
   const S = { session: null, me: null, standorte: [], profiles: [], list: [], urlCache: new Map(), recovery: false,
-    filter: load("pz_filter2", { scope: "alle", status: "aktiv", standort: "", prio: "", ma: "", zeit: "", q: "" }) };
+    filter: load("pz_filter2", { scope: "alle", status: "aktiv", standort: "", prio: "", ma: "", zeit: "", ueber: "", q: "" }) };
 
   // ---------- Helpers ----------
   function load(k, d) { try { const v = localStorage.getItem(k); return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } }
@@ -59,6 +63,7 @@
     pin: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
     filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
     clip: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
   };
@@ -76,9 +81,9 @@
       </header>
       <main id="main">${body}</main>
       ${nav ? `<nav class="bottomnav">
-        <div class="fab-slot"><a class="fab" href="#/neu" aria-label="Neuer Mangel">${ic("plus")}</a></div>
+        <a href="#/neu" class="nav-new ${act("#/neu")}">${ic("plus")}Neuer Mangel</a>
         <a href="#/" class="${act("#/")}">${ic("list")}Mängel</a>
-        <a href="#/profil" class="${act("#/profil") || act("#/admin")}">${ic("user")}Profil</a>
+        <a href="#/profil" class="${act("#/profil") || act("#/admin") || act("#/auswertung")}">${ic("user")}Profil</a>
       </nav>` : ""}`;
     window.scrollTo(0, 0);
   }
@@ -111,10 +116,12 @@
     S.me = data;
   }
   async function loadBase() {
-    const [st, pr] = await Promise.all([
+    const [st, pr, cf] = await Promise.all([
       sb.from("standorte").select("*").order("name"),
       sb.from("profiles").select("id, full_name, email, role, aktiv, alle_sehen, benachrichtigen, created_at").order("full_name"),
+      sb.from("einstellungen").select("*").eq("id", 1).maybeSingle(),
     ]);
+    if (cf.data) S.cfg = cf.data;
     if (st.error) throw st.error;
     if (pr.error) throw pr.error;
     S.standorte = st.data; S.profiles = pr.data;
@@ -269,6 +276,7 @@
         (!F.prio || String(m.prioritaet) === F.prio) &&
         (!F.ma || (F.ma === "none" ? !m.zugewiesen_an : m.zugewiesen_an === F.ma)) &&
         (!F.zeit || new Date(m.created_at) >= zeitAb(F.zeit)) &&
+        (!F.ueber || istUeber(m)) &&
         (!q || [m.beschreibung, m.ort, m.gewerk, m.standorte?.name, "#" + m.nr, nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : ""].join(" ").toLowerCase().includes(q)));
       const cnt = { offen: 0, in_bearbeitung: 0, erledigt: 0 };
       base.forEach((m) => cnt[m.status]++);
@@ -282,13 +290,17 @@
       if (F.prio) chips.push("Prio " + F.prio);
       if (F.ma) chips.push(F.ma === "none" ? "nicht zugewiesen" : nameOf(F.ma));
       if (F.zeit) chips.push(ZEITEN[F.zeit]);
+      if (F.ueber) chips.push("Überfällig");
       const nAktiv = chips.length;
       qs("#main").innerHTML = `
-        <div class="stats">
+        <div class="stats three">
           <button class="stat s-offen ${F.status === "offen" && !F.prio ? "on" : ""}" data-st="offen"><div class="v">${cnt.offen}</div><div class="k">Offen</div></button>
           <button class="stat s-arbeit ${F.status === "in_bearbeitung" && !F.prio ? "on" : ""}" data-st="in_bearbeitung"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></button>
           <button class="stat s-erledigt ${F.status === "erledigt" && !F.prio ? "on" : ""}" data-st="erledigt"><div class="v">${cnt.erledigt}</div><div class="k">Erledigt</div></button>
+          </div>
+        <div class="stats alerts">
           <button class="stat s-dringend ${F.prio === "1" ? "on" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
+          <button class="stat s-ueber ${F.ueber ? "on" : ""}" data-ueber="1"><div class="v">${base.filter(istUeber).length}</div><div class="k">Überfällig</div></button>
         </div>
         <div class="seg" id="stseg">
           <button data-v="aktiv" class="${!archiv ? "on" : ""}">Aktuell<span class="n">${cnt.offen + cnt.in_bearbeitung}</span></button>
@@ -309,7 +321,7 @@
       if (qs("#toArchiv")) qs("#toArchiv").onclick = go("erledigt");
       if (qs("#toAktiv")) qs("#toAktiv").onclick = go("aktiv");
       if (qs("#showall")) qs("#showall").onclick = go("aktiv");
-      if (qs("#freset")) qs("#freset").onclick = () => { F.standort = F.prio = F.ma = F.zeit = ""; F.scope = "alle"; render(); };
+      if (qs("#freset")) qs("#freset").onclick = () => { F.standort = F.prio = F.ma = F.zeit = F.ueber = ""; F.scope = "alle"; render(); };
       qs("#fbtn").onclick = () => {
         const sel = (id, label, opts, val) => `<div class="field"><label for="${id}">${label}</label><select class="input" id="${id}">${opts}</select></div>`;
         const o = (v, t, cur) => `<option value="${h(v)}" ${cur === v ? "selected" : ""}>${h(t)}</option>`;
@@ -319,17 +331,19 @@
           ${sel("fp", "Priorität", o("", "Alle Prioritäten", F.prio) + [1, 2, 3].map((p) => o(String(p), `${p} – ${PRIO[p]}`, F.prio)).join(""))}
           ${sel("fm", "Zuständiger Mitarbeiter", o("", "Alle Mitarbeiter", F.ma) + o("none", "nicht zugewiesen", F.ma) + aktiveMA().map((p) => o(p.id, p.full_name, F.ma)).join(""))}
           ${sel("fz", "Erfasst", o("", "Beliebiges Datum", F.zeit) + Object.entries(ZEITEN).map(([k, v]) => o(k, v, F.zeit)).join(""))}
+          ${sel("fu", `Überfällig (länger als ${S.cfg?.ueberfaellig_tage ?? 7} Tage offen)`, o("", "Alle anzeigen", F.ueber) + o("1", "Nur überfällige", F.ueber))}
           <div class="btn-row" style="margin-top:6px"><button class="btn ghost" id="fclr">Zurücksetzen</button><button class="btn" id="fok">Anzeigen</button></div>`, (el, close) => {
           qs("#fclr", el).onclick = () => { qsa("select", el).forEach((x) => (x.value = x.id === "fsc" ? "alle" : "")); };
           qs("#fok", el).onclick = () => {
             if (qs("#fsc", el)) F.scope = qs("#fsc", el).value;
-            F.standort = qs("#fs", el).value; F.prio = qs("#fp", el).value; F.ma = qs("#fm", el).value; F.zeit = qs("#fz", el).value;
+            F.standort = qs("#fs", el).value; F.prio = qs("#fp", el).value; F.ma = qs("#fm", el).value; F.zeit = qs("#fz", el).value; F.ueber = qs("#fu", el).value;
             close(); render();
           };
         });
       };
       let tq; qs("#q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { F.q = e.target.value; const pos = e.target.selectionStart; render(); const n = qs("#q"); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
       qsa(".stats [data-st]").forEach((b) => (b.onclick = () => { F.status = F.status === b.dataset.st && !F.prio ? "aktiv" : b.dataset.st; F.prio = ""; render(); }));
+      qsa(".stats [data-ueber]").forEach((b) => (b.onclick = () => { F.ueber = F.ueber ? "" : "1"; if (F.ueber && F.status === "erledigt") F.status = "aktiv"; render(); }));
       qsa(".stats [data-prio]").forEach((b) => (b.onclick = () => { if (F.prio === "1") { F.prio = ""; } else { F.prio = "1"; if (F.status === "erledigt") F.status = "aktiv"; } render(); }));
     };
     render();
@@ -354,6 +368,7 @@
           <span>#${m.nr} · ${fmtDay(m.created_at)}</span>
           ${m.prioritaet === 1 && offen ? `<span class="badge p1">Dringend</span>` : ""}
           ${m.gesperrt && offen ? `<span class="badge lock">Gesperrt</span>` : ""}
+          ${istUeber(m) ? `<span class="badge ueber">Überfällig · ${tageOffen(m)} T.</span>` : ""}
           ${m.fotos?.length ? `<span class="pics">${ic("camera")}${m.fotos.length}</span>` : ""}
           <span class="zu ${m.zugewiesen_an === S.me.id ? "me" : ""} ${zu ? "" : "none"}">${ic("user")}${zu ? h(zu) : "nicht zugewiesen"}</span>
         </div>
@@ -373,8 +388,8 @@
   async function exportCsv() {
     const { data, error } = await sb.from("maengel").select("*, standorte(name), fotos(id)").order("nr");
     if (error) return fail(error);
-    const rows = [["Nr", "Erfasst am", "Standort", "Court/Ort", "Beschreibung", "Status", "Priorität", "Beauftragtes Gewerk", "Gesperrt", "Erfasst von", "Zuständig", "Erledigt am", "Fotos"]];
-    data.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : "", m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.fotos?.length || 0]));
+    const rows = [["Nr", "Erfasst am", "Standort", "Court/Ort", "Beschreibung", "Status", "Priorität", "Beauftragtes Gewerk", "Gesperrt", "Erfasst von", "Zuständig", "Erledigt am", "Dauer (Tage)", "Überfällig", "Fotos"]];
+    data.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : "", m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.erledigt_at ? String(((new Date(m.erledigt_at) - new Date(m.created_at)) / TAG).toFixed(1)).replace(".", ",") : "", istUeber(m) ? "ja" : "", m.fotos?.length || 0]));
     const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -518,6 +533,8 @@
       actions: edit ? `<a class="icon-btn" href="#/mangel/${id}/bearbeiten" aria-label="Bearbeiten">${ic("edit")}</a>` : "",
       body: `
         ${m.gesperrt && m.status !== "erledigt" ? `<div class="alert danger" style="margin-bottom:12px">${ic("lock")} Court/Ort ist gesperrt</div>` : ""}
+        ${istUeber(m) ? `<div class="alert warn" style="margin-bottom:12px">${ic("alert")} Überfällig – seit ${tageOffen(m)} Tagen offen</div>` : ""}
+        ${m.status === "erledigt" && m.erledigt_at ? `<div class="alert ok" style="margin-bottom:12px">${ic("check")} Erledigt nach ${fmtDauer(new Date(m.erledigt_at) - new Date(m.created_at))}</div>` : ""}
         <div class="card">
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
             <span class="badge ${m.status}">${STATUS[m.status]}</span><span class="badge p${m.prioritaet}">Prio ${m.prioritaet} · ${PRIO[m.prioritaet]}</span>
@@ -601,8 +618,9 @@
   }
 
   const profilTabs = (on) => isAdmin() ? `<div class="seg">
-      <a href="#/profil" class="${on === "profil" ? "on" : ""}">${ic("user")}Mein Profil</a>
-      <a href="#/admin" class="${on === "admin" ? "on" : ""}">${ic("users")}Verwaltung</a></div>` : "";
+      <a href="#/profil" class="${on === "profil" ? "on" : ""}">Profil</a>
+      <a href="#/admin" class="${on === "admin" ? "on" : ""}">Verwaltung</a>
+      <a href="#/auswertung" class="${on === "auswertung" ? "on" : ""}">Auswertung</a></div>` : "";
 
   // ---------- Admin ----------
   async function adminView() {
@@ -626,24 +644,88 @@
     qs("#main").innerHTML = profilTabs("admin") + `
       <div class="btn-row" style="margin-bottom:14px"><button class="btn" id="nu">${ic("plus")} Mitarbeiter anlegen</button></div>
       ${pending.length ? `<div class="section-title">Wartet auf Freischaltung / inaktiv (${pending.length})</div><div class="card">${pending.map(row).join("")}</div>` : ""}
-      <div class="section-title">Zuständigkeiten</div>
-      <div class="card zust">${Object.keys(stats).length ? `
-        <div class="zust-head"><span>Mitarbeiter</span><span class="c-offen">Offen</span><span class="c-arbeit">In Arbeit</span><span class="c-erledigt">Erledigt</span></div>
-        ${Object.entries(stats).map(([id, s]) => ({ id, s, n: nameOf(id) })).sort((x, y) => (y.s.offen + y.s.in_bearbeitung) - (x.s.offen + x.s.in_bearbeitung) || x.n.localeCompare(y.n, "de"))
-          .map(({ id, s, n }) => `<button class="zust-row" data-zu="${id}"><span class="n">${h(n)}</span><span class="c-offen">${s.offen}</span><span class="c-arbeit">${s.in_bearbeitung}</span><span class="c-erledigt">${s.erledigt}</span></button>`).join("")}
-        <p class="hint" style="margin:8px 0 0">Antippen zeigt die einzelnen Mängel.</p>`
-        : `<p class="hint" style="margin:0">Noch keine Mängel zugewiesen.</p>`}</div>
       <div class="section-title">Aktive Benutzer (${active.length})</div>
       <div class="card">${active.map(row).join("")}</div>
       <div class="section-title">Standorte</div>
       <div class="card"><p class="hint" style="margin-top:0">${S.standorte.filter((s) => s.aktiv).length} aktive Standorte</p><button class="btn ghost small" id="sto">${ic("pin")} Standorte verwalten</button></div>
-      <div class="section-title">Export</div>
-      <div class="card"><p class="hint" style="margin-top:0">Alle Mängel als Tabelle (CSV, öffnet in Excel).</p><button class="btn ghost small" id="exp">${ic("download")} Mängel herunterladen</button></div>`;
+      <div class="section-title">Einstellungen</div>
+      <div class="card"><form id="cfgf"><div class="field" style="margin-bottom:10px"><label for="cfgt">Überfällig nach (Tagen)</label>
+        <div style="display:flex;gap:8px"><input class="input" id="cfgt" type="number" min="1" max="365" inputmode="numeric" value="${S.cfg?.ueberfaellig_tage ?? 7}" style="max-width:120px"><button class="btn small">Speichern</button></div>
+        <div class="hint">Offene Mängel, die länger als diese Anzahl Tage offen sind, werden als „Überfällig“ markiert.</div></div></form></div>`;
     qs("#nu").onclick = newUserSheet;
     qs("#sto").onclick = standorteSheet;
-    qs("#exp").onclick = exportCsv;
+    qs("#cfgf").onsubmit = async (e) => {
+      e.preventDefault();
+      const t = Math.round(Number(qs("#cfgt").value));
+      if (!(t >= 1 && t <= 365)) return toast("Bitte 1 bis 365 Tage eingeben", true);
+      const { error } = await sb.from("einstellungen").update({ ueberfaellig_tage: t, updated_at: new Date().toISOString() }).eq("id", 1);
+      if (error) return fail(error);
+      S.cfg = { ...S.cfg, ueberfaellig_tage: t }; toast(`Überfällig ab ${t} Tagen gespeichert`);
+    };
     qsa("[data-u]").forEach((el) => (el.onclick = () => userSheet(S.profiles.find((p) => p.id === el.dataset.u))));
+  }
+
+  // ---------- Auswertung ----------
+  async function auswertungView() {
+    if (!isAdmin()) { location.hash = "#/"; return; }
+    shell({ title: "Auswertung", body: profilTabs("auswertung") + loading() });
+    await loadBase();
+    const { data, error } = await sb.from("maengel")
+      .select("id, nr, status, prioritaet, ort, beschreibung, zugewiesen_an, created_at, erledigt_at, updated_at, standort_id, standorte(name)");
+    if (error) return fail(error);
+    const all = data || [];
+    S.assigned = all.filter((m) => m.zugewiesen_an);
+    const X = S.cfg?.ueberfaellig_tage ?? 7;
+    const done = all.filter((m) => m.status === "erledigt" && m.erledigt_at);
+    const dauer = (m) => new Date(m.erledigt_at) - new Date(m.created_at);
+    const avg = (l) => l.length ? l.reduce((s, m) => s + dauer(m), 0) / l.length : null;
+    const median = (l) => { if (!l.length) return null; const v = l.map(dauer).sort((x, y) => x - y), k = Math.floor(v.length / 2); return v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2; };
+    const ueber = all.filter(istUeber).sort((x, y) => tageOffen(y) - tageOffen(x));
+    const last30 = done.filter((m) => Date.now() - new Date(m.erledigt_at) < 30 * TAG).length;
+    const c = { offen: 0, in_bearbeitung: 0, erledigt: 0 }; all.forEach((m) => c[m.status]++);
+    const fd = (ms) => ms == null ? "–" : fmtDauer(ms);
+
+    // je Mitarbeiter (inkl. "nicht zugewiesen")
+    const per = {};
+    all.forEach((m) => { const k = m.zugewiesen_an || "none"; const s = (per[k] ||= { offen: 0, in_bearbeitung: 0, erledigt: 0, ueber: 0, done: [] });
+      s[m.status]++; if (istUeber(m)) s.ueber++; if (m.status === "erledigt" && m.erledigt_at) s.done.push(m); });
+    const rows = Object.entries(per).map(([id, s]) => ({ id, s, n: id === "none" ? "nicht zugewiesen" : nameOf(id) }))
+      .sort((x, y) => (x.id === "none") - (y.id === "none") || y.s.ueber - x.s.ueber || (y.s.offen + y.s.in_bearbeitung) - (x.s.offen + x.s.in_bearbeitung) || x.n.localeCompare(y.n, "de"));
+
+    const li = (m) => `<a class="mini" href="#/mangel/${m.id}">
+      <span class="badge ueber">${tageOffen(m)} T.</span>
+      <span class="t"><b>#${m.nr} ${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</b><small>${m.zugewiesen_an ? h(nameOf(m.zugewiesen_an)) : "nicht zugewiesen"} · ${h(m.beschreibung)}</small></span></a>`;
+
+    qs("#main").innerHTML = profilTabs("auswertung") + `
+      <div class="stats">
+        <div class="stat s-offen"><div class="v">${c.offen}</div><div class="k">Offen</div></div>
+        <div class="stat s-arbeit"><div class="v">${c.in_bearbeitung}</div><div class="k">In Arbeit</div></div>
+        <div class="stat s-erledigt"><div class="v">${c.erledigt}</div><div class="k">Erledigt</div></div>
+        <div class="stat s-ueber"><div class="v">${ueber.length}</div><div class="k">Überfällig</div></div>
+      </div>
+      <div class="section-title">Erledigungsdauer</div>
+      <div class="card">
+        <div class="kpis">
+          <div><b>${fd(avg(done))}</b><span>Ø bis erledigt</span></div>
+          <div><b>${fd(median(done))}</b><span>Median</span></div>
+          <div><b>${last30}</b><span>erledigt (30 Tage)</span></div>
+        </div>
+        <div class="prio-dauer">${[1, 2, 3].map((p) => { const l = done.filter((m) => m.prioritaet === p); return `<div><span class="badge p${p}">Prio ${p}</span><b>${fd(avg(l))}</b><small>${l.length} erledigt</small></div>`; }).join("")}</div>
+      </div>
+      <div class="section-title">Mitarbeiter</div>
+      <div class="card zust">${rows.length ? `
+        <div class="zust-head z5"><span>Mitarbeiter</span><span class="c-offen">Offen</span><span class="c-arbeit">Arbeit</span><span class="c-ueber">Überf.</span><span class="c-erledigt">Erl.</span></div>
+        ${rows.map(({ id, s, n }) => `<button class="zust-row z5" ${id !== "none" ? `data-zu="${id}"` : `data-none`}><span class="n">${h(n)}<small>Ø ${fd(avg(s.done))}</small></span><span class="c-offen">${s.offen}</span><span class="c-arbeit">${s.in_bearbeitung}</span><span class="c-ueber">${s.ueber}</span><span class="c-erledigt">${s.erledigt}</span></button>`).join("")}
+        <p class="hint" style="margin:8px 0 0">Ø = durchschnittliche Dauer bis erledigt. Antippen zeigt die einzelnen Mängel.</p>`
+        : `<p class="hint" style="margin:0">Noch keine Mängel erfasst.</p>`}</div>
+      <div class="section-title">Überfällig – länger als ${X} Tage offen (${ueber.length})</div>
+      <div class="card">${ueber.length ? ueber.map(li).join("") : `<p class="hint" style="margin:0">Keine überfälligen Mängel. 👍</p>`}
+        <p class="hint" style="margin:8px 0 0">Die Anzahl Tage stellst du unter Verwaltung → Einstellungen ein.</p></div>
+      <div class="section-title">Export</div>
+      <div class="card"><p class="hint" style="margin-top:0">Alle Mängel als Tabelle (CSV, öffnet in Excel).</p><button class="btn ghost small" id="exp">${ic("download")} Excel herunterladen</button></div>`;
+    qs("#exp").onclick = exportCsv;
     qsa("[data-zu]").forEach((el) => (el.onclick = () => assignedSheet(el.dataset.zu)));
+    const none = qs("[data-none]"); if (none) none.onclick = () => { S.filter.ma = "none"; S.filter.status = "aktiv"; location.hash = "#/"; };
   }
 
   function assignedSheet(uid) {
@@ -653,7 +735,7 @@
     const li = (m) => `<a class="mini" href="#/mangel/${m.id}" data-close>
       <span class="badge ${m.status}">${m.status === "in_bearbeitung" ? "In Arbeit" : STATUS[m.status]}</span>
       <span class="t"><b>#${m.nr} ${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</b><small>${h(m.beschreibung)}</small></span>
-      ${m.prioritaet === 1 && m.status !== "erledigt" ? `<span class="badge p1">!</span>` : ""}</a>`;
+      ${istUeber(m) ? `<span class="badge ueber">${tageOffen(m)} T.</span>` : m.prioritaet === 1 && m.status !== "erledigt" ? `<span class="badge p1">!</span>` : ""}</a>`;
     sheet(`<h3>${h(nameOf(uid))}</h3>
       <p class="hint" style="margin-top:-8px">${list.length} zugewiesen · ${akt.length} aktuell · ${erl.length} erledigt</p>
       <div class="label" style="margin-top:12px">Offen & in Arbeit (${akt.length})</div>
@@ -880,6 +962,7 @@
       else if ((mm = r.match(/^\/mangel\/([0-9a-f-]{36})\/bearbeiten$/))) await formView(mm[1]);
       else if ((mm = r.match(/^\/mangel\/([0-9a-f-]{36})$/))) await detailView(mm[1]);
       else if (r === "/admin") await adminView();
+      else if (r === "/auswertung") await auswertungView();
       else if (r === "/profil") profileView();
       else location.hash = "#/";
     } catch (e) { fail(e); }
