@@ -467,3 +467,4 @@ textarea.input { min-height: 110px; resize: vertical; }
 .prio-row .badge { grid-area: p; justify-self: start; }
 .prio-row b { grid-area: b; text-align: right; font-size: 14px; }
 .prio-row small { grid-area: s; text-align: right; color: var(--muted); font-size: 11px; }
+.chip.small { min-width: 0; padding: 7px 11px; font-size: 13px; }
