@@ -75,10 +75,9 @@
       </header>
       <main id="main">${body}</main>
       ${nav ? `<nav class="bottomnav">
-        <a href="#/" class="${act("#/")}">${ic("list")}Mängel</a>
         <div class="fab-slot"><a class="fab" href="#/neu" aria-label="Neuer Mangel">${ic("plus")}</a></div>
-        ${isAdmin() ? `<a href="#/admin" class="${act("#/admin")}">${ic("users")}Admin</a>` : ""}
-        <a href="#/profil" class="${act("#/profil")}">${ic("user")}Profil</a>
+        <a href="#/" class="${act("#/")}">${ic("list")}Mängel</a>
+        <a href="#/profil" class="${act("#/profil") || act("#/admin")}">${ic("user")}Profil</a>
       </nav>` : ""}`;
     window.scrollTo(0, 0);
   }
@@ -589,10 +588,14 @@
     });
   }
 
+  const profilTabs = (on) => isAdmin() ? `<div class="seg">
+      <a href="#/profil" class="${on === "profil" ? "on" : ""}">${ic("user")}Mein Profil</a>
+      <a href="#/admin" class="${on === "admin" ? "on" : ""}">${ic("users")}Verwaltung</a></div>` : "";
+
   // ---------- Admin ----------
   async function adminView() {
     if (!isAdmin()) { location.hash = "#/"; return; }
-    shell({ title: "Verwaltung", body: loading() });
+    shell({ title: "Verwaltung", body: profilTabs("admin") + loading() });
     await loadBase();
     const { data: zug, error: zerr } = await sb.from("maengel")
       .select("id, nr, status, prioritaet, ort, beschreibung, zugewiesen_an, created_at, erledigt_at, updated_at, standorte(name)")
@@ -608,7 +611,7 @@
     const row = (p) => `<div class="u-item" data-u="${p.id}"><div class="avatar">${h(initials(p.full_name))}</div>
       <div class="body"><div class="name">${h(p.full_name)} ${p.role === "admin" ? `<span class="badge p3">Admin</span>` : ""} ${p.alle_sehen && p.role !== "admin" ? `<span class="badge share">sieht alle</span>` : ""}</div><div class="mail">${h(p.email)}</div></div>
       ${!p.aktiv ? `<span class="badge offen">Inaktiv</span>` : counts(p.id)}</div>`;
-    qs("#main").innerHTML = `
+    qs("#main").innerHTML = profilTabs("admin") + `
       <div class="btn-row" style="margin-bottom:14px"><button class="btn" id="nu">${ic("plus")} Mitarbeiter anlegen</button></div>
       ${pending.length ? `<div class="section-title">Wartet auf Freischaltung / inaktiv (${pending.length})</div><div class="card">${pending.map(row).join("")}</div>` : ""}
       <div class="section-title">Zuständigkeiten</div>
@@ -774,7 +777,7 @@
   // ---------- Profil ----------
   function profileView() {
     const theme = lget("pz_theme") || "auto";
-    shell({ title: "Mein Profil", body: `
+    shell({ title: "Mein Profil", body: profilTabs("profil") + `
       <div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:52px;height:52px;font-size:18px">${h(initials(S.me.full_name))}</div>
         <div><div style="font-weight:800;font-size:17px">${h(S.me.full_name)}</div><div class="hint" style="margin:0">${h(S.me.email)} · ${S.me.role === "admin" ? "Admin" : "Mitarbeiter"}</div></div></div>
       <div class="card"><h2>Einstellungen</h2>
