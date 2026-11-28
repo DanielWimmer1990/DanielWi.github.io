@@ -269,6 +269,7 @@
       if (error) throw error;
       S.list = data;
       setBadge(data.filter(meinOffen).length);
+      setTimeout(askPushOnce, 1200);
     } catch (e) { fail(e); qs("#main").innerHTML = `<div class="empty"><b>Laden fehlgeschlagen</b>${h(e.message)}</div>`; return; }
 
     const anyOthers = S.list.some((m) => m.created_by !== S.me.id);
@@ -554,8 +555,12 @@
         if (!id) {
           sb.functions.invoke("notify", { body: { mangel_id: mid, app_url: location.href.split("#")[0] } })
             .then(({ data, error }) => { if (error || data?.sent === false) console.warn("Benachrichtigung nicht versendet", error || data); });
+          sendPush(mid, "neu");
           toast("Mangel gespeichert – Admins werden informiert");
-        } else toast("Gespeichert");
+        } else {
+          if (row.zugewiesen_an && row.zugewiesen_an !== m.zugewiesen_an) sendPush(mid, "zuweisung");
+          toast("Gespeichert");
+        }
         location.hash = `#/mangel/${mid}`;
       } catch (err) {
         fail(err); btn.disabled = false; btn.textContent = id ? "Änderungen speichern" : "Mangel speichern";
@@ -628,6 +633,7 @@
     if (zuq) zuq.onchange = async () => {
       const { error } = await sb.from("maengel").update({ zugewiesen_an: zuq.value || null }).eq("id", id);
       if (error) return fail(error);
+      if (zuq.value) sendPush(id, "zuweisung");
       toast(zuq.value ? `Zugewiesen an ${nameOf(zuq.value)}` : "Zuweisung entfernt"); detailView(id);
     };
     qsa("#sp button").forEach((b) => (b.onclick = async () => {
@@ -1054,6 +1060,22 @@
       <button class="btn block" data-close>Super!</button></div>`);
   }
 
+  async function renderPushCard() {
+    const el = qs("#pushcard"); if (!el) return;
+    const st = await pushStatus().catch(() => "unsupported");
+    const txt = {
+      on: `<div class="alert ok" style="margin-bottom:10px">${ic("check")} Auf diesem Gerät aktiv</div><button class="btn ghost small" id="pushoff">Ausschalten</button>`,
+      off: `<p style="margin:0 0 10px">Nachricht aufs Handy, sobald dir ein Mangel zugewiesen wird${isAdmin() ? " oder ein neuer Mangel erfasst wird" : ""}.</p><button class="btn small" id="pushon">🔔 Benachrichtigungen aktivieren</button>`,
+      denied: `<p class="hint" style="margin:0">Benachrichtigungen sind für diese Seite blockiert. In den Einstellungen des Browsers bzw. Handys für „padelzone-maengel.netlify.app“ wieder erlauben.</p>`,
+      unsupported: istIOS() && !istStandalone()
+        ? `<p class="hint" style="margin:0">Auf dem iPhone funktionieren Benachrichtigungen nur, wenn die App über <b>Teilen → „Zum Home-Bildschirm“</b> installiert und von dort geöffnet wird (ab iOS 16.4).</p>`
+        : `<p class="hint" style="margin:0">Dieser Browser unterstützt keine Benachrichtigungen. Bitte Chrome oder Samsung Internet verwenden.</p>`,
+    }[st];
+    el.innerHTML = `<h2>Benachrichtigungen</h2>${txt}`;
+    if (qs("#pushon")) qs("#pushon").onclick = async () => { await enablePush(); renderPushCard(); };
+    if (qs("#pushoff")) qs("#pushoff").onclick = async () => { await disablePush(); renderPushCard(); };
+  }
+
   async function renderBadges() {
     const el = qs("#badgecard"); if (!el) return;
     let d; try { d = await badgeData(); } catch (e) { el.innerHTML = `<h2>Meine Abzeichen</h2><p class="hint">Konnte nicht geladen werden.</p>`; return; }
@@ -1081,6 +1103,7 @@
         <div class="field" style="margin-top:10px"><label>Darstellung</label><select class="input" id="pt">
           <option value="auto" ${theme === "auto" ? "selected" : ""}>Automatisch</option><option value="light" ${theme === "light" ? "selected" : ""}>Hell</option><option value="dark" ${theme === "dark" ? "selected" : ""}>Dunkel</option></select></div>
         <button class="btn dark block" id="ps">Speichern</button></div>
+      <div class="card" id="pushcard"><h2>Benachrichtigungen</h2><p class="hint" style="margin:0">Wird geprüft…</p></div>
       <div class="card"><h2>Passwort ändern</h2>
         <form id="pf"><div class="field"><input class="input" type="password" name="pw" minlength="8" required placeholder="Neues Passwort (min. 8 Zeichen)" autocomplete="new-password"></div>
         <button class="btn ghost block">Passwort ändern</button></form></div>
@@ -1100,6 +1123,7 @@
     };
     qs("#lo").onclick = () => sb.auth.signOut();
     renderBadges();
+    renderPushCard();
   }
 
   function applyTheme() {
@@ -1131,6 +1155,55 @@
     const d = decodeURIComponent(m[1].replace(/\+/g, " "));
     history.replaceState(null, "", location.pathname);
     toast(/expired|invalid/i.test(d) ? "Der Link ist abgelaufen oder wurde schon verwendet. Bitte einloggen oder neu anfordern." : d, true);
+  }
+
+  // ---------- Push-Benachrichtigungen ----------
+  const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const istIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const istStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  function sendPush(mangel_id, art) {
+    sb.functions.invoke("push", { body: { mangel_id, art } }).then(({ error }) => { if (error) console.warn("Push nicht gesendet", error); });
+  }
+  function b64ToUint8(b64) {
+    const p = "=".repeat((4 - (b64.length % 4)) % 4), s = atob((b64 + p).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
+  }
+  async function pushStatus() {
+    if (!pushSupported()) return "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    return sub && Notification.permission === "granted" ? "on" : "off";
+  }
+  async function enablePush() {
+    if (!pushSupported()) { toast(istIOS() && !istStandalone() ? "Auf dem iPhone zuerst die App über „Teilen → Zum Home-Bildschirm“ installieren und von dort öffnen." : "Dieser Browser unterstützt keine Benachrichtigungen.", true); return false; }
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { toast("Benachrichtigungen wurden nicht erlaubt. Das lässt sich in den Handy-Einstellungen ändern.", true); return false; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(CFG.vapidPublic) });
+    const j = sub.toJSON();
+    const { error } = await sb.from("push_subscriptions").upsert({ user_id: S.me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: "endpoint" });
+    if (error) { fail(error); return false; }
+    toast("Benachrichtigungen aktiviert");
+    return true;
+  }
+  async function disablePush() {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) { await sb.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+    toast("Benachrichtigungen ausgeschaltet");
+  }
+  // Einmalige Nachfrage nach dem Login
+  async function askPushOnce() {
+    if (lget("pz_push_asked") || !pushSupported() || Notification.permission !== "default") return;
+    if ((await pushStatus()) === "on") return;
+    lset("pz_push_asked", "1");
+    sheet(`<div class="badge-pop"><div class="bp-icon">🔔</div><h3>Benachrichtigungen erlauben?</h3>
+      <p>Dann bekommst du eine Nachricht aufs Handy, sobald dir ein Mangel zugewiesen wird.</p>
+      <div class="btn-row"><button class="btn ghost" data-close>Später</button><button class="btn" id="pushyes">Erlauben</button></div></div>`, (el, close) => {
+      qs("#pushyes", el).onclick = async () => { close(); await enablePush(); };
+    });
   }
 
   // ---------- Hinweis-Zahl: mir zugewiesene, noch offene Mängel ----------
