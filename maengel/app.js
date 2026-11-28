@@ -67,7 +67,7 @@
     $app.innerHTML = `
       <header class="topbar">
         ${back ? `<a class="icon-btn" href="${back}" aria-label="Zurück">${ic("back")}</a>` : ""}
-        <div class="title"><div class="sub">${h(sub)}</div><h1>${h(title)}</h1></div>
+        <div class="title">${sub === "PADELZONE Mängel" ? `<img class="logo-sm" src="icons/logo.png" alt="padelzone">` : `<div class="sub">${h(sub)}</div>`}<h1>${h(title)}</h1></div>
         ${actions}
       </header>
       <main id="main">${body}</main>
@@ -154,7 +154,7 @@
     $app.innerHTML = `
       <div class="auth">
         <div class="hero">
-          <div class="logo-mark big">PADELZONE</div>
+          <img class="logo big" src="icons/logo.png" alt="padelzone">
           <h1>Mängel<br><em>dokumentation</em></h1>
           <p>Schäden und Mängel an Courts und Anlagen schnell erfassen, mit Fotos dokumentieren und den Status verfolgen.</p>
         </div>
@@ -200,7 +200,7 @@
 
   function pendingView() {
     $app.innerHTML = `
-      <div class="auth"><div class="hero"><div class="logo-mark big">PADELZONE</div>
+      <div class="auth"><div class="hero"><img class="logo big" src="icons/logo.png" alt="padelzone">
         <h1>Fast <em>geschafft</em></h1><p>Hallo ${h(S.me?.full_name)}, dein Zugang wurde angelegt und muss noch von einem Admin freigeschaltet werden.</p></div>
         <div class="panel"><div class="panel-inner">
           <div class="alert info" style="margin-bottom:16px">${ic("lock")} Sobald du freigeschaltet bist, kannst du Mängel erfassen.</div>

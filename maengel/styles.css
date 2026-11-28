@@ -1,8 +1,8 @@
 /* PADELZONE Mängeldokumentation – Farben zentral hier anpassen */
 :root {
-  --pz-dark: #111111;      /* Schwarz */
+  --pz-dark: #000000;      /* PADELZONE Schwarz (Pantone Black C) */
   --pz-dark-2: #000000;
-  --pz-accent: #FF6A00;    /* PADELZONE Orange */
+  --pz-accent: #F08018;    /* PADELZONE Orange (Pantone 158 C) */
   --pz-accent-ink: #000000;
   --bg: #f4f4f4;
   --surface: #ffffff;
@@ -16,7 +16,7 @@
   --warn-bg: #fff4de;
   --ok: #2e7d32;
   --ok-bg: #e7f5e8;
-  --info-bg: #fff0e5;
+  --info-bg: #fdf0e3;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -25,13 +25,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0a0a0a; --surface: #161616; --surface-2: #1f1f1f; --ink: #f2f2f2; --muted: #a3a3a3;
+    --bg: #000000; --surface: #141414; --surface-2: #1f1f1f; --ink: #f2f2f2; --muted: #a3a3a3;
     --line: #2c2c2c; --danger-bg: #3a1716; --warn-bg: #3a2a0c; --ok-bg: #12301a; --info-bg: #2a1a0d;
     --shadow: none; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0a0a0a; --surface: #161616; --surface-2: #1f1f1f; --ink: #f2f2f2; --muted: #a3a3a3;
+  --bg: #000000; --surface: #141414; --surface-2: #1f1f1f; --ink: #f2f2f2; --muted: #a3a3a3;
     --line: #2c2c2c; --danger-bg: #3a1716; --warn-bg: #3a2a0c; --ok-bg: #12301a; --info-bg: #2a1a0d;
     --shadow: none; color-scheme: dark;
 }
@@ -49,6 +49,10 @@ img { max-width: 100%; display: block; }
 .hidden { display: none !important; }
 
 /* Logo */
+.logo { display: block; height: 30px; width: auto; }
+.logo.big { height: 40px; }
+.logo-sm { display: block; height: 13px; width: auto; margin-bottom: 4px; }
+.splash .logo { height: 48px; }
 .logo-mark { font-weight: 900; letter-spacing: .14em; font-size: 18px; color: #fff; display: inline-flex; align-items: center; gap: 8px; }
 .logo-mark::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--pz-accent); box-shadow: inset -3px -2px 0 rgba(0,0,0,.15); }
 .logo-mark.big { font-size: 26px; }
@@ -64,7 +68,7 @@ img { max-width: 100%; display: block; }
 .topbar .sub { font-size: 11px; color: var(--pz-accent); letter-spacing: .12em; font-weight: 700; text-transform: uppercase; }
 .topbar h1 { margin: 0; font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn {
-  width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: #fff;
+  width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: var(--pz-accent);
   display: inline-grid; place-items: center; cursor: pointer; flex: none;
 }
 .icon-btn svg { width: 20px; height: 20px; }
@@ -81,7 +85,7 @@ main { max-width: 860px; margin: 0 auto; padding: 16px 16px calc(96px + var(--sa
 .bottomnav a { flex: 1; text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 0; }
 .bottomnav a svg { width: 22px; height: 22px; }
 .bottomnav a.active { color: var(--ink); }
-.bottomnav a.active svg { color: var(--ink); }
+.bottomnav a.active svg { color: var(--pz-accent); }
 .bottomnav .fab-slot { flex: 1; display: flex; justify-content: center; }
 .bottomnav a.fab { flex: none; padding: 0; gap: 0; display: grid; place-items: center; }
 .fab {
@@ -226,7 +230,7 @@ textarea.input { min-height: 110px; resize: vertical; }
 /* Auth */
 .auth { min-height: 100dvh; display: flex; flex-direction: column; background: var(--pz-dark); color: #fff; }
 .auth .hero { padding: calc(48px + var(--safe-top)) 24px 32px; position: relative; overflow: hidden; }
-.auth .hero::after { content: ""; position: absolute; right: -70px; top: -40px; width: 220px; height: 220px; border-radius: 50%; border: 26px solid rgba(255,106,0,.28); }
+.auth .hero::after { content: ""; position: absolute; right: -40px; top: 10px; width: 200px; height: 246px; background: url("icons/pin.png") center / contain no-repeat; opacity: .22; }
 .auth .hero h1 { font-size: 30px; line-height: 1.1; margin: 22px 0 8px; font-weight: 900; text-transform: uppercase; }
 .auth .hero h1 em { font-style: normal; color: var(--pz-accent); }
 .auth .hero p { margin: 0; color: rgba(255,255,255,.75); max-width: 340px; }
