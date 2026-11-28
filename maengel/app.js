@@ -271,11 +271,11 @@
 
       const usedStandorte = S.standorte.filter((s) => S.list.some((m) => m.standort_id === s.id));
       qs("#main").innerHTML = `
-        ${installTip()}
         <div class="stats">
-          <div class="stat"><div class="v">${cnt.offen}</div><div class="k">Offen</div></div>
-          <div class="stat"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></div>
-          <div class="stat"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></div>
+          <button class="stat s-offen ${F.status === "offen" && !F.prio ? "on" : ""}" data-st="offen"><div class="v">${cnt.offen}</div><div class="k">Offen</div></button>
+          <button class="stat s-arbeit ${F.status === "in_bearbeitung" && !F.prio ? "on" : ""}" data-st="in_bearbeitung"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></button>
+          <button class="stat s-erledigt ${F.status === "erledigt" && !F.prio ? "on" : ""}" data-st="erledigt"><div class="v">${cnt.erledigt}</div><div class="k">Erledigt</div></button>
+          <button class="stat s-dringend ${F.prio === "1" ? "on" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
         </div>
         ${showScope ? `<div class="seg" id="scope">
           <button data-v="meine" class="${F.scope === "meine" ? "on" : ""}">Meine Mängel</button>
@@ -288,14 +288,15 @@
           <select class="input" id="fs"><option value="">Alle Standorte</option>${usedStandorte.map((s) => `<option value="${s.id}" ${F.standort == s.id ? "selected" : ""}>${h(shortStandort(s.name))}</option>`).join("")}</select>
           <select class="input" id="fp"><option value="">Alle Prioritäten</option>${[1, 2, 3].map((p) => `<option value="${p}" ${F.prio == p ? "selected" : ""}>${p} – ${PRIO[p]}</option>`).join("")}</select>
         </div>
-        <div id="items">${items.length ? items.map(itemHtml).join("") : `<div class="empty">${ic("clip")}<b>Keine Mängel gefunden</b>${S.list.length ? "Filter anpassen oder" : "Erfasse den ersten Mangel über"} den grünen Plus-Button.</div>`}</div>`;
+        <div id="items">${items.length ? items.map(itemHtml).join("") : `<div class="empty">${ic("clip")}<b>Keine Mängel gefunden</b>${S.list.length ? "Filter anpassen oder" : "Erfasse den ersten Mangel über"} den orangen Plus-Button.</div>`}</div>`;
 
       qsa("#scope button").forEach((b) => (b.onclick = () => { F.scope = b.dataset.v; render(); }));
       qsa("#stseg button").forEach((b) => (b.onclick = () => { F.status = b.dataset.v; render(); }));
       qs("#fs").onchange = (e) => { F.standort = e.target.value; render(); };
       qs("#fp").onchange = (e) => { F.prio = e.target.value; render(); };
       let tq; qs("#q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { F.q = e.target.value; const pos = e.target.selectionStart; render(); const n = qs("#q"); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
-      const tip = qs("#tipx"); if (tip) tip.onclick = () => { lset("pz_tip", "1"); qs(".install-tip").remove(); };
+      qsa(".stats [data-st]").forEach((b) => (b.onclick = () => { F.status = b.dataset.st; F.prio = ""; render(); }));
+      qsa(".stats [data-prio]").forEach((b) => (b.onclick = () => { if (F.prio === "1") { F.prio = ""; } else { F.prio = "1"; if (F.status === "erledigt") F.status = "alle"; } render(); }));
       // Thumbnails nachladen
       const withFoto = items.filter((m) => m.fotos?.length);
       const paths = withFoto.map((m) => [...m.fotos].sort((a, b) => a.created_at.localeCompare(b.created_at))[0].path);
@@ -321,13 +322,14 @@
       </div></a>`;
   }
 
-  function installTip() {
+  function installCard() {
     const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-    if (standalone || lget("pz_tip")) return "";
-    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    return `<div class="install-tip"><div><b>Tipp: Auf den Startbildschirm legen</b><br>
-      ${ios ? "In Safari unten auf <b>Teilen</b> tippen und dann <b>„Zum Home-Bildschirm“</b> wählen." : "Im Browser-Menü (⋮) <b>„Zum Startbildschirm hinzufügen“</b> bzw. <b>„App installieren“</b> wählen."}</div>
-      <button class="x" id="tipx" aria-label="Hinweis schließen">×</button></div>`;
+    return `<div class="card"><h2>App auf den Startbildschirm</h2>
+      ${standalone ? `<div class="alert ok">${ic("check")} Die App ist bereits installiert.</div>` : `
+      <p style="margin:0 0 8px"><b>iPhone (Safari):</b> unten auf <b>Teilen</b> tippen und <b>„Zum Home-Bildschirm“</b> wählen.</p>
+      <p style="margin:0 0 8px"><b>Android (Chrome):</b> Menü <b>⋮</b> → <b>„App installieren“</b>.</p>
+      <p style="margin:0"><b>Samsung Internet:</b> in der Adressleiste das <b>Download-Symbol</b> antippen bzw. Menü → <b>„App installieren“</b>.</p>`}
+    </div>`;
   }
 
   function exportCsv() {
@@ -688,6 +690,7 @@
       <div class="card"><h2>Passwort ändern</h2>
         <form id="pf"><div class="field"><input class="input" type="password" name="pw" minlength="8" required placeholder="Neues Passwort (min. 8 Zeichen)" autocomplete="new-password"></div>
         <button class="btn ghost block">Passwort ändern</button></form></div>
+      ${installCard()}
       <div style="margin-top:16px"><button class="btn danger block" id="lo">Abmelden</button></div>
       <p class="hint center" style="margin-top:18px">PADELZONE Mängeldokumentation</p>` });
     qs("#ps").onclick = async () => {

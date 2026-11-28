@@ -12,7 +12,7 @@
   --line: #e3e3e3;
   --danger: #c62828;
   --danger-bg: #fdecea;
-  --warn: #d99a00;
+  --warn: #E0A800;
   --warn-bg: #fff4de;
   --ok: #2e7d32;
   --ok-bg: #e7f5e8;
@@ -260,10 +260,19 @@ textarea.input { min-height: 110px; resize: vertical; }
 .loading .spinner { border-color: var(--line); border-top-color: var(--pz-dark); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-.stat { background: var(--pz-dark); color: #fff; border-radius: var(--radius); padding: 12px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+.stat { border: 3px solid transparent; color: #fff; border-radius: var(--radius); padding: 10px 7px; text-align: left; min-width: 0; cursor: pointer; font: inherit; transition: transform .1s; }
+.stat:active { transform: scale(.97); }
+.stat.on { border-color: var(--pz-dark); box-shadow: 0 0 0 2px var(--bg) inset; }
 .stat .v { font-size: 24px; font-weight: 900; line-height: 1; }
-.stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--pz-accent); font-weight: 700; margin-top: 4px; }
+.stat .k { font-size: 9.5px; text-transform: uppercase; letter-spacing: .02em; font-weight: 800; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat.s-offen { background: #D32F2F; }
+.stat.s-arbeit { background: #FFC107; color: #000; }
+.stat.s-erledigt { background: #2E7D32; }
+.stat.s-dringend { background: #000; color: #fff; }
+.stat.s-dringend .k { color: #ff5a4f; }
+:root[data-theme="dark"] .stat.on, :root[data-theme="dark"] .stat.s-dringend { border-color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stat.on { border-color: #fff; } :root:not([data-theme="light"]) .stat.s-dringend { border-color: #333; } }
 
 .install-tip { background: var(--pz-dark); color: #fff; border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; font-size: 14px; display: flex; gap: 12px; align-items: flex-start; }
 .install-tip b { color: var(--pz-accent); }
