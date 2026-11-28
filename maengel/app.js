@@ -29,6 +29,9 @@
   const shortStandort = (n) => (n || "").replace(/^Padelzone\s+/i, "");
   const nameOf = (id) => S.profiles.find((p) => p.id === id)?.full_name || "Unbekannt";
   const canEdit = (m) => isAdmin() || m.created_by === S.me?.id;
+  const canStatus = (m) => canEdit(m) || m.zugewiesen_an === S.me?.id;
+  const aktiveMA = () => S.profiles.filter((p) => p.aktiv).sort((x, y) => x.full_name.localeCompare(y.full_name, "de"));
+  const maOptions = (sel) => `<option value="">– niemand –</option>` + aktiveMA().map((p) => `<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${h(p.full_name)}${p.id === S.me?.id ? " (ich)" : ""}</option>`).join("");
 
   let toastT;
   function toast(msg, err = false) {
@@ -253,17 +256,18 @@
     } catch (e) { fail(e); qs("#main").innerHTML = `<div class="empty"><b>Laden fehlgeschlagen</b>${h(e.message)}</div>`; return; }
 
     const anyOthers = S.list.some((m) => m.created_by !== S.me.id);
-    const showScope = othersVisible || anyOthers;
+    const anyMine = S.list.some((m) => m.zugewiesen_an === S.me.id);
+    const showScope = othersVisible || anyOthers || anyMine;
     if (!showScope) F.scope = "alle";
 
     const render = () => {
       save("pz_filter", F);
       const q = F.q.trim().toLowerCase();
       const base = S.list.filter((m) =>
-        (F.scope === "alle" || m.created_by === S.me.id) &&
+        (F.scope === "alle" || (F.scope === "meine" && m.created_by === S.me.id) || (F.scope === "zugewiesen" && m.zugewiesen_an === S.me.id)) &&
         (!F.standort || String(m.standort_id) === F.standort) &&
         (!F.prio || String(m.prioritaet) === F.prio) &&
-        (!q || [m.beschreibung, m.ort, m.gewerk, m.standorte?.name, "#" + m.nr, nameOf(m.created_by)].join(" ").toLowerCase().includes(q)));
+        (!q || [m.beschreibung, m.ort, m.gewerk, m.standorte?.name, "#" + m.nr, nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : ""].join(" ").toLowerCase().includes(q)));
       const cnt = { offen: 0, in_bearbeitung: 0, erledigt: 0 };
       base.forEach((m) => cnt[m.status]++);
       const items = base.filter((m) => F.status === "alle" || m.status === F.status)
@@ -278,8 +282,9 @@
           <button class="stat s-dringend ${F.prio === "1" ? "on" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
         </div>
         ${showScope ? `<div class="seg" id="scope">
-          <button data-v="meine" class="${F.scope === "meine" ? "on" : ""}">Meine Mängel</button>
-          <button data-v="alle" class="${F.scope === "alle" ? "on" : ""}">Alle sichtbaren</button></div>` : ""}
+          <button data-v="meine" class="${F.scope === "meine" ? "on" : ""}">Von mir</button>
+          <button data-v="zugewiesen" class="${F.scope === "zugewiesen" ? "on" : ""}">Mir zugewiesen<span class="n">${S.list.filter((m) => m.zugewiesen_an === S.me.id && m.status !== "erledigt").length}</span></button>
+          <button data-v="alle" class="${F.scope === "alle" ? "on" : ""}">Alle</button></div>` : ""}
         <div class="seg" id="stseg">
           ${["offen", "in_bearbeitung", "erledigt", "alle"].map((s) => `<button data-v="${s}" class="${F.status === s ? "on" : ""}">${s === "alle" ? "Alle" : STATUS[s]}<span class="n">${s === "alle" ? base.length : cnt[s]}</span></button>`).join("")}
         </div>
@@ -297,28 +302,24 @@
       let tq; qs("#q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { F.q = e.target.value; const pos = e.target.selectionStart; render(); const n = qs("#q"); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
       qsa(".stats [data-st]").forEach((b) => (b.onclick = () => { F.status = b.dataset.st; F.prio = ""; render(); }));
       qsa(".stats [data-prio]").forEach((b) => (b.onclick = () => { if (F.prio === "1") { F.prio = ""; } else { F.prio = "1"; if (F.status === "erledigt") F.status = "alle"; } render(); }));
-      // Thumbnails nachladen
-      const withFoto = items.filter((m) => m.fotos?.length);
-      const paths = withFoto.map((m) => [...m.fotos].sort((a, b) => a.created_at.localeCompare(b.created_at))[0].path);
-      if (paths.length) signedUrls(paths).then((urls) => urls.forEach((u, i) => {
-        const el = qs(`[data-thumb="${withFoto[i].id}"]`);
-        if (el && u) el.innerHTML = `<img src="${h(u)}" alt="" loading="lazy">`;
-      }));
     };
     render();
   }
 
   function itemHtml(m) {
-    return `<a class="m-item p${m.prioritaet} ${m.status === "erledigt" ? "done" : ""}" href="#/mangel/${m.id}">
-      <div class="thumb" data-thumb="${m.id}">${ic(m.fotos?.length ? "image" : "clip")}</div>
+    const offen = m.status !== "erledigt";
+    const zu = m.zugewiesen_an ? (m.zugewiesen_an === S.me.id ? "Ich" : nameOf(m.zugewiesen_an)) : "";
+    return `<a class="m-item p${m.prioritaet} ${offen ? "" : "done"}" href="#/mangel/${m.id}">
       <div class="body">
-        <div class="meta"><span>#${m.nr}</span><span>·</span><span>${fmtDay(m.created_at)}</span>
-          <span class="badge ${m.status}">${STATUS[m.status]}</span>
-          ${m.gesperrt && m.status !== "erledigt" ? `<span class="badge lock">Gesperrt</span>` : ""}
-          ${m.prioritaet === 1 && m.status !== "erledigt" ? `<span class="badge p1">Dringend</span>` : ""}</div>
-        <div class="loc">${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</div>
+        <div class="row1"><span class="loc">${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</span><span class="badge ${m.status}">${m.status === "in_bearbeitung" ? "In Arbeit" : STATUS[m.status]}</span></div>
         <div class="desc">${h(m.beschreibung)}</div>
-        ${m.created_by !== S.me.id ? `<div class="meta" style="margin-top:4px">von ${h(nameOf(m.created_by))}</div>` : ""}
+        <div class="meta">
+          <span>#${m.nr} · ${fmtDay(m.created_at)}</span>
+          ${m.prioritaet === 1 && offen ? `<span class="badge p1">Dringend</span>` : ""}
+          ${m.gesperrt && offen ? `<span class="badge lock">Gesperrt</span>` : ""}
+          ${m.fotos?.length ? `<span class="pics">${ic("camera")}${m.fotos.length}</span>` : ""}
+          <span class="zu ${m.zugewiesen_an === S.me.id ? "me" : ""} ${zu ? "" : "none"}">${ic("user")}${zu ? h(zu) : "nicht zugewiesen"}</span>
+        </div>
       </div></a>`;
   }
 
@@ -333,8 +334,8 @@
   }
 
   function exportCsv() {
-    const rows = [["Nr", "Erfasst am", "Standort", "Court/Ort", "Beschreibung", "Status", "Priorität", "Beauftragtes Gewerk", "Gesperrt", "Erfasst von", "Erledigt am", "Fotos"]];
-    S.list.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.fotos?.length || 0]));
+    const rows = [["Nr", "Erfasst am", "Standort", "Court/Ort", "Beschreibung", "Status", "Priorität", "Beauftragtes Gewerk", "Gesperrt", "Erfasst von", "Zuständig", "Erledigt am", "Fotos"]];
+    S.list.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.zugewiesen_an ? nameOf(m.zugewiesen_an) : "", m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.fotos?.length || 0]));
     const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -344,7 +345,7 @@
 
   // ---------- Form (neu / bearbeiten) ----------
   async function formView(id = null) {
-    let m = { standort_id: Number(lget("pz_last_standort")) || "", ort: "", beschreibung: "", status: "offen", prioritaet: 2, gewerk: "", gesperrt: false };
+    let m = { standort_id: Number(lget("pz_last_standort")) || "", ort: "", beschreibung: "", status: "offen", prioritaet: 2, gewerk: "", gesperrt: false, zugewiesen_an: null };
     let existingFotos = [];
     if (id) {
       shell({ title: "Mangel bearbeiten", back: `#/mangel/${id}`, body: loading(), nav: false });
@@ -377,6 +378,8 @@
             <div class="prio-pick" id="pr">${[1, 2, 3].map((p) => `<button type="button" class="chip p${p} ${m.prioritaet === p ? "on" : ""}" data-v="${p}">${p}<small>${PRIO[p]}</small></button>`).join("")}</div></div>
           <div class="field"><label for="gw">Beauftragtes Gewerk</label>
             <input class="input" id="gw" list="gwl" placeholder="optional" value="${h(m.gewerk)}"><datalist id="gwl">${CFG.gewerke.map((g) => `<option value="${h(g)}">`).join("")}</datalist></div>
+          <div class="field"><label for="zu">Zuständiger Mitarbeiter</label>
+            <select class="input" id="zu">${maOptions(m.zugewiesen_an)}</select><div class="hint">Nur registrierte, freigeschaltete Mitarbeiter</div></div>
           ${id ? `<div class="field"><span class="label">Status</span><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button type="button" class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div></div>` : ""}
           <label class="switch danger"><input type="checkbox" id="gs" ${m.gesperrt ? "checked" : ""}><span>Court/Ort gesperrt<small>Bei akuter Gefahr sofort sperren und Leitung informieren.</small></span></label>
         </div>
@@ -431,7 +434,7 @@
       if (!ort) return toast("Bitte Court/Ort wählen", true);
       if (!beschreibung) return toast("Bitte Beschreibung eingeben", true);
       const btn = qs("#sv"); btn.disabled = true; btn.innerHTML = `<div class="spinner"></div> Speichern…`;
-      const row = { standort_id, ort, beschreibung, prioritaet: prio, gewerk: qs("#gw").value.trim() || null, gesperrt: qs("#gs").checked };
+      const row = { standort_id, ort, beschreibung, prioritaet: prio, gewerk: qs("#gw").value.trim() || null, gesperrt: qs("#gs").checked, zugewiesen_an: qs("#zu").value || null };
       try {
         lset("pz_last_standort", String(standort_id));
         let mid = id;
@@ -484,13 +487,15 @@
             <dt>Standort</dt><dd>${h(m.standorte?.name)}</dd>
             <dt>Court/Ort</dt><dd>${h(m.ort)}</dd>
             <dt>Gewerk</dt><dd>${h(m.gewerk || "–")}</dd>
+            <dt>Zuständig</dt><dd>${m.zugewiesen_an ? h(nameOf(m.zugewiesen_an)) : "–"}</dd>
             <dt>Erfasst</dt><dd>${fmtDate(m.created_at)}<br><span style="font-weight:600;color:var(--muted)">von ${h(nameOf(m.created_by))}</span></dd>
             ${m.erledigt_at ? `<dt>Erledigt</dt><dd>${fmtDate(m.erledigt_at)}</dd>` : ""}
           </dl>
           <div class="desc-box" style="margin-top:14px">${h(m.beschreibung)}</div>
         </div>
         ${fotos.length ? `<div class="card"><h2>Fotos (${fotos.length})</h2><div class="photo-grid">${urls.map((u) => `<div class="photo"><img src="${h(u)}" alt="Foto" data-zoom="${h(u)}" loading="lazy"></div>`).join("")}</div></div>` : ""}
-        ${edit ? `<div class="card"><h2>Status ändern</h2><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div></div>` : ""}
+        ${canStatus(m) ? `<div class="card"><h2>Status ändern</h2><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div>
+          ${edit ? `<div class="field" style="margin:14px 0 0"><label for="zuq">Zuständiger Mitarbeiter</label><select class="input" id="zuq">${maOptions(m.zugewiesen_an)}</select></div>` : ""}</div>` : ""}
         ${isAdmin() ? `<div class="card"><h2>Freigabe (Admin)</h2>
           <label class="switch"><input type="checkbox" id="fg" ${m.freigegeben ? "checked" : ""}><span>Für alle Mitarbeiter sichtbar<small>Jeder aktive Mitarbeiter sieht diesen Mangel.</small></span></label>
           <button class="btn ghost small" id="shr" style="margin-top:10px">${ic("share")} Einzelnen Mitarbeitern freigeben${shared.length ? ` (${shared.length})` : ""}</button>
@@ -505,6 +510,12 @@
     });
 
     qsa("[data-zoom]").forEach((im) => (im.onclick = () => lightbox(im.dataset.zoom)));
+    const zuq = qs("#zuq");
+    if (zuq) zuq.onchange = async () => {
+      const { error } = await sb.from("maengel").update({ zugewiesen_an: zuq.value || null }).eq("id", id);
+      if (error) return fail(error);
+      toast(zuq.value ? `Zugewiesen an ${nameOf(zuq.value)}` : "Zuweisung entfernt"); detailView(id);
+    };
     qsa("#sp button").forEach((b) => (b.onclick = async () => {
       if (b.dataset.v === m.status) return;
       const { error } = await sb.from("maengel").update({ status: b.dataset.v }).eq("id", id);
