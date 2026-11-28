@@ -1025,7 +1025,6 @@
       <div class="card"><h2>Passwort ändern</h2>
         <form id="pf"><div class="field"><input class="input" type="password" name="pw" minlength="8" required placeholder="Neues Passwort (min. 8 Zeichen)" autocomplete="new-password"></div>
         <button class="btn ghost block">Passwort ändern</button></form></div>
-      ${installCard()}
       <div style="margin-top:16px"><button class="btn danger block" id="lo">Abmelden</button></div>
       <p class="hint center" style="margin-top:18px">PADELZONE Mängeldokumentation</p>` });
     qs("#ps").onclick = async () => {
