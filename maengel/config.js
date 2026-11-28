@@ -4,6 +4,7 @@ window.PZ_CONFIG = {
   supabaseUrl: "https://svsdkjguafwqaxmewkpp.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2c2Rramd1YWZ3cWF4bWV3a3BwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODA3OTQsImV4cCI6MjExMTM1Njc5NH0.ZW1nGsixqGuMlmeWbnKvBfpSVAzEWvqbNeB9eRQtbaU",
   // Auswahllisten (aus der Excel-Vorlage übernommen)
-  orte: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "SC1", "SC2"],
+  orte: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "SC1", "SC2"],      // Court-Nummern
+  bereiche: ["Eingang", "Halle", "Umkleiden", "Duschen", "WC", "Gastro"], // weitere Orte
   gewerke: ["Elektriker", "Glaser", "Schlosser", "Installateur", "Kunstrasen / Belag", "Beleuchtung", "Reinigung", "Haustechnik", "Netz / Ausstattung", "IT / Buchungssystem"],
 };

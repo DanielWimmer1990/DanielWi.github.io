@@ -423,7 +423,10 @@
       m = data; existingFotos = data.fotos.sort((a, b) => a.created_at.localeCompare(b.created_at));
     }
     const newFiles = [];
-    const presetOrt = CFG.orte.includes(m.ort);
+    const BEREICHE = CFG.bereiche || ["Eingang", "Halle", "Umkleiden", "Duschen", "WC", "Gastro"];
+    const istCourt = CFG.orte.includes(m.ort), istBereich = BEREICHE.includes(m.ort);
+    const presetOrt = istCourt || istBereich;
+    const grp0 = istCourt ? "court" : istBereich ? m.ort : m.ort ? "__other" : "";
     const aktiveStandorte = S.standorte.filter((s) => s.aktiv || s.id === m.standort_id);
 
     shell({
@@ -435,9 +438,14 @@
             <select class="input" id="st" required><option value="">Bitte wählen…</option>
             ${groupBL(aktiveStandorte).map(([b, l]) => `<optgroup label="${h(b)}">${l.map((s) => `<option value="${s.id}" ${s.id === m.standort_id ? "selected" : ""}>${h(s.name)}</option>`).join("")}</optgroup>`).join("")}</select></div>
           <div class="field"><span class="label">Court / Ort *</span>
-            <div class="chips" id="orte">${CFG.orte.map((o) => `<button type="button" class="chip ${m.ort === o ? "on" : ""}" data-v="${h(o)}">${h(o)}</button>`).join("")}
-              <button type="button" class="chip ${m.ort && !presetOrt ? "on" : ""}" data-v="__other">Anderer Ort</button></div>
-            <input class="input ${m.ort && !presetOrt ? "" : "hidden"}" id="ortx" style="margin-top:8px" placeholder="z. B. Eingang, Umkleide, Bar, Parkplatz…" value="${presetOrt ? "" : h(m.ort)}">
+            <div class="chips" id="orte">
+              <button type="button" class="chip ${grp0 === "court" ? "on" : ""}" data-g="court">Court</button>
+              ${BEREICHE.map((o) => `<button type="button" class="chip ${grp0 === o ? "on" : ""}" data-g="${h(o)}">${h(o)}</button>`).join("")}
+              <button type="button" class="chip ${grp0 === "__other" ? "on" : ""}" data-g="__other">Anderer Ort</button></div>
+            <div class="${grp0 === "court" ? "" : "hidden"}" id="courts" style="margin-top:10px">
+              <span class="label">Welcher Court?</span>
+              <div class="chips">${CFG.orte.map((o) => `<button type="button" class="chip ${m.ort === o ? "on" : ""}" data-c="${h(o)}">${h(o)}</button>`).join("")}</div></div>
+            <input class="input ${grp0 === "__other" ? "" : "hidden"}" id="ortx" style="margin-top:8px" placeholder="z. B. Parkplatz, Terrasse, Lager…" value="${presetOrt ? "" : h(m.ort)}">
           </div>
         </div>
         <div class="card">
@@ -467,10 +475,14 @@
     qs("#gpon").onchange = (e) => { qs("#gpf").classList.toggle("hidden", !e.target.checked); if (e.target.checked && !qs("#gp").value) qs("#gp").value = new Date(Date.now() + 7 * TAG).toISOString().slice(0, 10); };
     qsa("#orte .chip").forEach((b) => (b.onclick = () => {
       qsa("#orte .chip").forEach((x) => x.classList.remove("on")); b.classList.add("on");
-      const other = b.dataset.v === "__other";
-      qs("#ortx").classList.toggle("hidden", !other);
-      if (other) { ort = qs("#ortx").value.trim(); qs("#ortx").focus(); } else ort = b.dataset.v;
+      const g = b.dataset.g;
+      qs("#courts").classList.toggle("hidden", g !== "court");
+      qs("#ortx").classList.toggle("hidden", g !== "__other");
+      if (g === "court") ort = qs("#courts .chip.on")?.dataset.c || "";
+      else if (g === "__other") { ort = qs("#ortx").value.trim(); qs("#ortx").focus(); }
+      else ort = g;
     }));
+    qsa("#courts .chip").forEach((b) => (b.onclick = () => { qsa("#courts .chip").forEach((x) => x.classList.remove("on")); b.classList.add("on"); ort = b.dataset.c; }));
     qs("#ortx").oninput = (e) => (ort = e.target.value.trim());
     qsa("#pr .chip").forEach((b) => (b.onclick = () => { qsa("#pr .chip").forEach((x) => x.classList.remove("on")); b.classList.add("on"); prio = Number(b.dataset.v); }));
     qsa("#sp button").forEach((b) => (b.onclick = () => { qsa("#sp button").forEach((x) => x.classList.remove("on")); b.classList.add("on"); status = b.dataset.v; }));
@@ -503,7 +515,7 @@
       const standort_id = Number(qs("#st").value);
       const beschreibung = qs("#ds").value.trim();
       if (!standort_id) return toast("Bitte Standort wählen", true);
-      if (!ort) return toast("Bitte Court/Ort wählen", true);
+      if (!ort) return toast(qs('#orte [data-g="court"]').classList.contains("on") ? "Bitte Court-Nummer wählen" : "Bitte Ort wählen", true);
       if (!beschreibung) return toast("Bitte Beschreibung eingeben", true);
       const btn = qs("#sv"); btn.disabled = true; btn.innerHTML = `<div class="spinner"></div> Speichern…`;
       const row = { standort_id, ort, beschreibung, prioritaet: prio, gewerk: qs("#gw").value.trim() || null, gesperrt: qs("#gs").checked, zugewiesen_an: qs("#zu").value || null, geplant_fuer: qs("#gpon").checked ? qs("#gp").value || null : null };
