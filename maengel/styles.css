@@ -348,3 +348,24 @@ textarea.input { min-height: 110px; resize: vertical; }
 .m-item.st-in_bearbeitung .badge.in_bearbeitung { background: rgba(192,138,30,.16); color: #9A6E12; }
 .m-item.st-offen .badge.offen { background: rgba(200,85,61,.14); color: #A8432E; }
 .check-list .all-row { background: var(--info-bg); border-radius: 10px; padding: 10px 8px !important; border-bottom: 0 !important; margin-bottom: 4px; }
+
+/* Bundesland-Gruppen */
+.grp-list .grp-head { background: var(--info-bg); border-radius: 10px; padding: 9px 8px !important; margin-top: 8px; border-bottom: 0 !important; }
+.grp-list .grp-head:first-child { margin-top: 0; }
+.grp-list .grp-head b { flex: 1; }
+.grp-list .grp-head small { color: var(--muted); font-weight: 700; }
+.grp-list .grp-item { padding-left: 18px !important; }
+.grp-list .st-row.grp-item { padding-left: 18px; }
+.grp-list .st-row.grp-item label { padding-left: 0 !important; }
+.st-add { display: grid; gap: 8px; margin-bottom: 14px; }
+
+/* Kompakte Such-/Filterleiste */
+.toolbar { align-items: stretch; }
+.toolbar .input { flex: 1; min-width: 0; }
+.filter-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 2px solid var(--line); background: var(--surface); border-radius: 12px; padding: 0 14px; font: inherit; font-weight: 700; font-size: 14px; color: var(--ink); cursor: pointer; }
+.filter-btn svg { width: 18px; height: 18px; }
+.filter-btn.on { border-color: var(--pz-accent); }
+.filter-btn b { background: var(--pz-accent); color: #000; border-radius: 999px; min-width: 20px; height: 20px; display: grid; place-items: center; font-size: 12px; padding: 0 5px; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 12px; }
+.fchip { background: rgba(240,128,24,.14); color: #8A4A10; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.filter-chips .linkbtn { padding: 0 4px; font-size: 12px; }

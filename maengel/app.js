@@ -59,6 +59,7 @@
     pin: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
     clip: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -266,7 +267,7 @@
       const q = F.q.trim().toLowerCase();
       const base = S.list.filter((m) =>
         (F.scope === "alle" || (F.scope === "meine" && m.created_by === S.me.id) || (F.scope === "zugewiesen" && m.zugewiesen_an === S.me.id)) &&
-        (!F.standort || String(m.standort_id) === F.standort) &&
+        (!F.standort || (F.standort.startsWith("bl:") ? blOf(m.standort_id) === F.standort.slice(3) : String(m.standort_id) === F.standort)) &&
         (!F.prio || String(m.prioritaet) === F.prio) &&
         (!F.ma || (F.ma === "none" ? !m.zugewiesen_an : m.zugewiesen_an === F.ma)) &&
         (!F.zeit || new Date(m.created_at) >= zeitAb(F.zeit)) &&
@@ -277,6 +278,13 @@
         .sort((a, b) => archiv ? new Date(b.erledigt_at || b.updated_at) - new Date(a.erledigt_at || a.updated_at) : a.prioritaet - b.prioritaet || new Date(b.created_at) - new Date(a.created_at));
 
       const usedStandorte = S.standorte.filter((s) => s.aktiv || S.list.some((m) => m.standort_id === s.id));
+      const chips = [];
+      if (F.scope !== "alle") chips.push(F.scope === "meine" ? "Von mir" : "Mir zugewiesen");
+      if (F.standort) chips.push(F.standort.startsWith("bl:") ? "Ganz " + F.standort.slice(3) : shortStandort(S.standorte.find((x) => String(x.id) === F.standort)?.name));
+      if (F.prio) chips.push("Prio " + F.prio);
+      if (F.ma) chips.push(F.ma === "none" ? "nicht zugewiesen" : nameOf(F.ma));
+      if (F.zeit) chips.push(ZEITEN[F.zeit]);
+      const nAktiv = chips.length;
       qs("#main").innerHTML = `
         <div class="stats">
           <button class="stat s-offen ${F.status === "offen" && !F.prio ? "on" : ""}" data-st="offen"><div class="v">${cnt.offen}</div><div class="k">Offen</div></button>
@@ -284,40 +292,44 @@
           <button class="stat s-erledigt ${F.status === "erledigt" && !F.prio ? "on" : ""}" data-st="erledigt"><div class="v">${cnt.erledigt}</div><div class="k">Erledigt</div></button>
           <button class="stat s-dringend ${F.prio === "1" ? "on" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
         </div>
-        ${showScope ? `<div class="seg" id="scope">
-          <button data-v="meine" class="${F.scope === "meine" ? "on" : ""}">Von mir</button>
-          <button data-v="zugewiesen" class="${F.scope === "zugewiesen" ? "on" : ""}">Mir zugewiesen<span class="n">${S.list.filter((m) => m.zugewiesen_an === S.me.id && m.status !== "erledigt").length}</span></button>
-          <button data-v="alle" class="${F.scope === "alle" ? "on" : ""}">Alle</button></div>` : ""}
         <div class="seg" id="stseg">
           <button data-v="aktiv" class="${!archiv ? "on" : ""}">Aktuell<span class="n">${cnt.offen + cnt.in_bearbeitung}</span></button>
           <button data-v="erledigt" class="${archiv ? "on" : ""}">${ic("check").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px;margin-right:4px"')}Erledigt<span class="n">${cnt.erledigt}</span></button>
         </div>
         ${F.status === "offen" || F.status === "in_bearbeitung" ? `<div class="filter-hint">Nur <b>${STATUS[F.status]}</b> · <button class="linkbtn" id="showall">alle aktuellen zeigen</button></div>` : ""}
-        <div class="toolbar"><input class="input" id="q" type="search" placeholder="Suchen" value="${h(F.q)}"></div>
-        <div class="filters">
-          <select class="input ${F.standort ? "set" : ""}" id="fs" aria-label="Standort"><option value="">Standort: alle</option>${usedStandorte.map((s) => `<option value="${s.id}" ${F.standort == s.id ? "selected" : ""}>${h(shortStandort(s.name))}</option>`).join("")}</select>
-          <select class="input ${F.prio ? "set" : ""}" id="fp" aria-label="Priorität"><option value="">Priorität: alle</option>${[1, 2, 3].map((p) => `<option value="${p}" ${F.prio == p ? "selected" : ""}>${p} – ${PRIO[p]}</option>`).join("")}</select>
-          <select class="input ${F.ma ? "set" : ""}" id="fm" aria-label="Mitarbeiter"><option value="">Mitarbeiter: alle</option><option value="none" ${F.ma === "none" ? "selected" : ""}>nicht zugewiesen</option>${aktiveMA().map((p) => `<option value="${p.id}" ${F.ma === p.id ? "selected" : ""}>${h(p.full_name)}</option>`).join("")}</select>
-          <select class="input ${F.zeit ? "set" : ""}" id="fz" aria-label="Datum"><option value="">Datum: alle</option>${Object.entries(ZEITEN).map(([k, v]) => `<option value="${k}" ${F.zeit === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-        </div>
-        ${F.standort || F.prio || F.ma || F.zeit ? `<div class="filter-hint"><button class="linkbtn" id="freset">Filter zurücksetzen</button></div>` : ""}
+        <div class="toolbar"><input class="input" id="q" type="search" placeholder="Suchen" value="${h(F.q)}">
+          <button class="filter-btn ${nAktiv ? "on" : ""}" id="fbtn" aria-label="Filter">${ic("filter")}<span>Filter</span>${nAktiv ? `<b>${nAktiv}</b>` : ""}</button></div>
+        ${nAktiv ? `<div class="filter-chips">${chips.map((c) => `<span class="fchip">${h(c)}</span>`).join("")}<button class="linkbtn" id="freset">zurücksetzen</button></div>` : ""}
         <div id="items">${items.length ? items.map(itemHtml).join("") : archiv
           ? `<div class="empty">${ic("check")}<b>Noch keine erledigten Mängel</b>Sobald ein Mangel auf „Erledigt“ gesetzt wird, landet er hier.</div>`
           : `<div class="empty">${ic("check")}<b>Keine offenen Mängel</b>${S.list.length ? "Alles erledigt – oder Filter anpassen." : "Erfasse den ersten Mangel über den orangen Plus-Button."}</div>`}</div>
         ${!archiv && cnt.erledigt ? `<button class="archiv-link" id="toArchiv">${ic("check")}<span>Erledigte Mängel ansehen</span><b>${cnt.erledigt}</b></button>` : ""}
         ${archiv ? `<button class="archiv-link" id="toAktiv">${ic("back")}<span>Zurück zu den aktuellen Mängeln</span></button>` : ""}`;
 
-      qsa("#scope button").forEach((b) => (b.onclick = () => { F.scope = b.dataset.v; render(); }));
       qsa("#stseg button").forEach((b) => (b.onclick = () => { F.status = b.dataset.v; render(); }));
       const go = (st) => () => { F.status = st; render(); window.scrollTo(0, 0); };
       if (qs("#toArchiv")) qs("#toArchiv").onclick = go("erledigt");
       if (qs("#toAktiv")) qs("#toAktiv").onclick = go("aktiv");
       if (qs("#showall")) qs("#showall").onclick = go("aktiv");
-      qs("#fs").onchange = (e) => { F.standort = e.target.value; render(); };
-      qs("#fp").onchange = (e) => { F.prio = e.target.value; render(); };
-      qs("#fm").onchange = (e) => { F.ma = e.target.value; render(); };
-      qs("#fz").onchange = (e) => { F.zeit = e.target.value; render(); };
-      if (qs("#freset")) qs("#freset").onclick = () => { F.standort = F.prio = F.ma = F.zeit = ""; render(); };
+      if (qs("#freset")) qs("#freset").onclick = () => { F.standort = F.prio = F.ma = F.zeit = ""; F.scope = "alle"; render(); };
+      qs("#fbtn").onclick = () => {
+        const sel = (id, label, opts, val) => `<div class="field"><label for="${id}">${label}</label><select class="input" id="${id}">${opts}</select></div>`;
+        const o = (v, t, cur) => `<option value="${h(v)}" ${cur === v ? "selected" : ""}>${h(t)}</option>`;
+        sheet(`<h3>Filter</h3>
+          ${showScope ? sel("fsc", "Mängel", o("alle", "Alle", F.scope) + o("meine", "Von mir erfasst", F.scope) + o("zugewiesen", `Mir zugewiesen (${S.list.filter((m) => m.zugewiesen_an === S.me.id && m.status !== "erledigt").length} offen)`, F.scope)) : ""}
+          ${sel("fs", "Standort", o("", "Alle Standorte", F.standort) + groupBL(usedStandorte).map(([b, l]) => `<optgroup label="${h(b)}">${BL.includes(b) ? o("bl:" + b, "Ganz " + b, F.standort) : ""}${l.map((s) => o(String(s.id), shortStandort(s.name), F.standort)).join("")}</optgroup>`).join(""))}
+          ${sel("fp", "Priorität", o("", "Alle Prioritäten", F.prio) + [1, 2, 3].map((p) => o(String(p), `${p} – ${PRIO[p]}`, F.prio)).join(""))}
+          ${sel("fm", "Zuständiger Mitarbeiter", o("", "Alle Mitarbeiter", F.ma) + o("none", "nicht zugewiesen", F.ma) + aktiveMA().map((p) => o(p.id, p.full_name, F.ma)).join(""))}
+          ${sel("fz", "Erfasst", o("", "Beliebiges Datum", F.zeit) + Object.entries(ZEITEN).map(([k, v]) => o(k, v, F.zeit)).join(""))}
+          <div class="btn-row" style="margin-top:6px"><button class="btn ghost" id="fclr">Zurücksetzen</button><button class="btn" id="fok">Anzeigen</button></div>`, (el, close) => {
+          qs("#fclr", el).onclick = () => { qsa("select", el).forEach((x) => (x.value = x.id === "fsc" ? "alle" : "")); };
+          qs("#fok", el).onclick = () => {
+            if (qs("#fsc", el)) F.scope = qs("#fsc", el).value;
+            F.standort = qs("#fs", el).value; F.prio = qs("#fp", el).value; F.ma = qs("#fm", el).value; F.zeit = qs("#fz", el).value;
+            close(); render();
+          };
+        });
+      };
       let tq; qs("#q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { F.q = e.target.value; const pos = e.target.selectionStart; render(); const n = qs("#q"); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
       qsa(".stats [data-st]").forEach((b) => (b.onclick = () => { F.status = F.status === b.dataset.st && !F.prio ? "aktiv" : b.dataset.st; F.prio = ""; render(); }));
       qsa(".stats [data-prio]").forEach((b) => (b.onclick = () => { if (F.prio === "1") { F.prio = ""; } else { F.prio = "1"; if (F.status === "erledigt") F.status = "aktiv"; } render(); }));
@@ -391,7 +403,7 @@
           <h2>${ic("pin").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Standort</h2>
           <div class="field"><label for="st">Standort *</label>
             <select class="input" id="st" required><option value="">Bitte wählen…</option>
-            ${aktiveStandorte.map((s) => `<option value="${s.id}" ${s.id === m.standort_id ? "selected" : ""}>${h(s.name)}</option>`).join("")}</select></div>
+            ${groupBL(aktiveStandorte).map(([b, l]) => `<optgroup label="${h(b)}">${l.map((s) => `<option value="${s.id}" ${s.id === m.standort_id ? "selected" : ""}>${h(s.name)}</option>`).join("")}</optgroup>`).join("")}</select></div>
           <div class="field"><span class="label">Court / Ort *</span>
             <div class="chips" id="orte">${CFG.orte.map((o) => `<button type="button" class="chip ${m.ort === o ? "on" : ""}" data-v="${h(o)}">${h(o)}</button>`).join("")}
               <button type="button" class="chip ${m.ort && !presetOrt ? "on" : ""}" data-v="__other">Anderer Ort</button></div>
@@ -705,20 +717,22 @@
       <label class="switch"><input type="checkbox" id="ub" ${p.benachrichtigen ? "checked" : ""}><span>E-Mail bei neuen Mängeln<small>Gilt für Admins.</small></span></label>
       <div class="field" style="margin-top:12px"><span class="label">Sieht alle Mängel dieser Standorte</span>
         <div class="check-list"><label class="all-row"><input type="checkbox" id="usfall" ${S.standorte.length && S.standorte.every((s) => mine.includes(s.id)) ? "checked" : ""}><b>Alle Standorte</b></label></div>
-        <div class="check-list" id="usf" style="max-height:220px;overflow:auto">${S.standorte.map((s) => `<label><input type="checkbox" value="${s.id}" ${mine.includes(s.id) ? "checked" : ""}>${h(shortStandort(s.name))}</label>`).join("")}</div></div>
+        <div class="check-list grp-list" id="usf" style="max-height:300px;overflow:auto">${groupBL(S.standorte).map(([b, l], i) => `<label class="grp-head"><input type="checkbox" data-grp="u${i}"><b>${h(b)}</b><small>${l.length}</small></label>
+          ${l.map((s) => `<label class="grp-item"><input type="checkbox" data-in="u${i}" value="${s.id}" ${mine.includes(s.id) ? "checked" : ""}>${h(shortStandort(s.name))}</label>`).join("")}`).join("")}</div></div>
       <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="usv">Speichern</button></div>
       <div class="btn-row" style="margin-top:10px"><button class="btn ghost small" id="upw">Neues Passwort setzen</button>${self ? "" : `<button class="btn danger small" id="udl">Benutzer löschen</button>`}</div>`, (el, close) => {
-      const allBox = qs("#usfall", el), boxes = qsa("#usf input", el);
+      const allBox = qs("#usfall", el), usf = qs("#usf", el), boxes = qsa("#usf input[value]", el);
       const syncAll = () => { const n = boxes.filter((b) => b.checked).length; allBox.checked = n === boxes.length; allBox.indeterminate = n > 0 && n < boxes.length; };
+      wireGroups(usf);
       syncAll();
-      allBox.onchange = () => { boxes.forEach((b) => (b.checked = allBox.checked)); allBox.indeterminate = false; };
-      boxes.forEach((b) => (b.onchange = syncAll));
+      usf.addEventListener("grpsync", syncAll);
+      allBox.onchange = () => { boxes.forEach((b) => (b.checked = allBox.checked)); allBox.indeterminate = false; usf.dispatchEvent(new Event("grpsync")); };
       qs("#usv", el).onclick = async () => {
         const upd = { full_name: qs("#un", el).value.trim() || p.full_name, alle_sehen: qs("#us", el).checked, benachrichtigen: qs("#ub", el).checked };
         if (!self) { upd.role = qs("#ur", el).value; upd.aktiv = qs("#ua", el).checked; }
         const { error } = await sb.from("profiles").update(upd).eq("id", p.id);
         if (error) return fail(error);
-        const sel = qsa("#usf input:checked", el).map((i) => Number(i.value));
+        const sel = qsa("#usf input[value]:checked", el).map((i) => Number(i.value));
         const add = sel.filter((x) => !mine.includes(x)), rem = mine.filter((x) => !sel.includes(x));
         if (add.length) { const r = await sb.from("standort_freigaben").insert(add.map((standort_id) => ({ user_id: p.id, standort_id }))); if (r.error) return fail(r.error); }
         if (rem.length) { const r = await sb.from("standort_freigaben").delete().eq("user_id", p.id).in("standort_id", rem); if (r.error) return fail(r.error); }
@@ -737,45 +751,77 @@
     });
   }
 
+  const BL = ["Burgenland", "Kärnten", "Niederösterreich", "Oberösterreich", "Salzburg", "Steiermark", "Tirol", "Vorarlberg", "Wien"];
+  const blOf = (id) => S.standorte.find((s) => s.id === id)?.bundesland || "";
+  function groupBL(list) {
+    const g = BL.map((b) => [b, list.filter((s) => s.bundesland === b)]).filter(([, l]) => l.length);
+    const rest = list.filter((s) => !BL.includes(s.bundesland));
+    if (rest.length) g.push(["Ohne Bundesland", rest]);
+    return g;
+  }
+  const blSelect = (id, sel) => `<select class="input" id="${id}" required><option value="">Bundesland wählen…</option>${BL.map((b) => `<option ${b === sel ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+  // Gruppen-Checkbox: hakt alle Kästchen der Gruppe an/ab und zeigt Teilauswahl
+  function wireGroups(root, onChange) {
+    qsa("[data-grp]", root).forEach((g) => {
+      const kids = qsa(`[data-in="${g.dataset.grp}"]`, root);
+      const sync = () => { const n = kids.filter((k) => k.checked).length; g.checked = n === kids.length; g.indeterminate = n > 0 && n < kids.length; };
+      sync();
+      g.onchange = () => { kids.forEach((k) => (k.checked = g.checked)); g.indeterminate = false; onChange?.(kids, g.checked); root.dispatchEvent(new Event("grpsync")); };
+      kids.forEach((k) => k.addEventListener("change", () => { sync(); root.dispatchEvent(new Event("grpsync")); }));
+      root.addEventListener("grpsync", sync);
+    });
+  }
+
   const pzName = (n) => { n = String(n || "").trim().replace(/\s+/g, " "); if (!n) return ""; return /^padelzone\b/i.test(n) ? n.replace(/^padelzone/i, "PADELZONE") : "PADELZONE " + n; };
 
   function standorteSheet() {
     sheet(`<h3>Standorte</h3>
-      <form id="sa" class="comment-form" style="margin:0 0 12px"><input class="input" name="n" placeholder="z. B. Salzburg" required><button class="btn small">Hinzufügen</button></form>
-      <p class="hint" style="margin:-4px 0 10px">„PADELZONE“ wird automatisch vorangestellt.</p>
-      <div class="check-list st-list">${S.standorte.map((s) => `<div class="st-row"><label><input type="checkbox" data-s="${s.id}" ${s.aktiv ? "checked" : ""}><span>${h(s.name)}</span></label>
-        <button class="st-edit" data-edit="${s.id}" aria-label="${h(s.name)} umbenennen">${ic("edit")}</button></div>`).join("")}</div>
-      <p class="hint">Abgehakt = in der Auswahl sichtbar. Deaktivierte Standorte bleiben bei bestehenden Mängeln erhalten. Mit dem Stift umbenennen – bestehende Mängel übernehmen den neuen Namen automatisch.</p>
+      <form id="sa" class="st-add">
+        <input class="input" name="n" placeholder="Neuer Standort, z. B. Salzburg" required>
+        ${blSelect("sab", "")}
+        <button class="btn small">Standort hinzufügen</button>
+        <p class="hint" style="margin:0">„PADELZONE“ wird automatisch vorangestellt. Bundesland ist Pflicht.</p>
+      </form>
+      <div class="check-list grp-list">${groupBL(S.standorte).map(([b, l], i) => `<label class="grp-head"><input type="checkbox" data-grp="s${i}"><b>${h(b)}</b><small>${l.length}</small></label>
+        ${l.map((s) => `<div class="st-row grp-item"><label><input type="checkbox" data-in="s${i}" data-s="${s.id}" ${s.aktiv ? "checked" : ""}><span>${h(shortStandort(s.name))}</span></label>
+          <button class="st-edit" data-edit="${s.id}" aria-label="${h(s.name)} bearbeiten">${ic("edit")}</button></div>`).join("")}`).join("")}</div>
+      <p class="hint">Abgehakt = in der Auswahl sichtbar. Das Kästchen beim Bundesland schaltet alle Standorte darin auf einmal. Mit dem Stift Name und Bundesland ändern – bestehende Mängel übernehmen das automatisch.</p>
       <div class="btn-row" style="margin-top:12px"><button class="btn ghost" data-close>Fertig</button></div>`, (el, close) => {
+      const reopen = async (msg) => { await loadBase(); close(); standorteSheet(); if (msg) toast(msg); };
       qs("#sa", el).onsubmit = async (e) => {
         e.preventDefault();
-        const name = pzName(new FormData(e.target).get("n"));
+        const name = pzName(new FormData(e.target).get("n")), bundesland = qs("#sab", el).value;
+        if (!bundesland) return toast("Bitte Bundesland wählen", true);
         if (S.standorte.some((x) => x.name.toLowerCase() === name.toLowerCase())) return toast("Diesen Standort gibt es schon", true);
-        const { error } = await sb.from("standorte").insert({ name });
+        const { error } = await sb.from("standorte").insert({ name, bundesland });
         if (error) return fail(error);
-        await loadBase(); close(); standorteSheet(); toast("Standort hinzugefügt");
+        reopen("Standort hinzugefügt");
       };
-      qsa("[data-s]", el).forEach((c) => (c.onchange = async () => {
-        const { error } = await sb.from("standorte").update({ aktiv: c.checked }).eq("id", Number(c.dataset.s));
+      const setAktiv = async (ids, aktiv) => {
+        const { error } = await sb.from("standorte").update({ aktiv }).in("id", ids);
         if (error) return fail(error);
-        const s = S.standorte.find((x) => x.id === Number(c.dataset.s)); if (s) s.aktiv = c.checked;
-      }));
+        S.standorte.forEach((s) => { if (ids.includes(s.id)) s.aktiv = aktiv; });
+      };
+      wireGroups(el, (kids, on) => setAktiv(kids.map((k) => Number(k.dataset.s)), on));
+      qsa("[data-s]", el).forEach((c) => c.addEventListener("change", () => setAktiv([Number(c.dataset.s)], c.checked)));
       qsa("[data-edit]", el).forEach((b) => (b.onclick = () => {
         const st = S.standorte.find((x) => x.id === Number(b.dataset.edit));
         const row = b.closest(".st-row");
-        row.innerHTML = `<form class="st-form"><label class="label">Standort umbenennen</label><input class="input" value="${h(st.name)}" required>
+        row.innerHTML = `<form class="st-form"><label class="label">Standort bearbeiten</label><input class="input" value="${h(st.name)}" required>
+          <div style="margin-top:8px">${blSelect("seb", st.bundesland)}</div>
           <div class="st-btns"><button type="button" class="btn ghost small" data-x>Abbrechen</button><button class="btn small">Speichern</button></div></form>`;
         const f = qs("form", row), inp = qs("input", row);
         inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
-        qs("[data-x]", row).onclick = () => { close(); standorteSheet(); };
+        qs("[data-x]", row).onclick = () => reopen();
         f.onsubmit = async (e) => {
           e.preventDefault();
-          const name = pzName(inp.value);
+          const name = pzName(inp.value), bundesland = qs("#seb", row).value;
           if (!name) return;
+          if (!bundesland) return toast("Bitte Bundesland wählen", true);
           if (S.standorte.some((x) => x.id !== st.id && x.name.toLowerCase() === name.toLowerCase())) return toast("Diesen Namen gibt es schon", true);
-          const { error } = await sb.from("standorte").update({ name }).eq("id", st.id);
+          const { error } = await sb.from("standorte").update({ name, bundesland }).eq("id", st.id);
           if (error) return fail(error);
-          await loadBase(); close(); standorteSheet(); toast("Standort umbenannt");
+          reopen("Standort gespeichert");
         };
       }));
     });
