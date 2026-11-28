@@ -1,0 +1,746 @@
+/* PADELZONE Mängeldokumentation – Single-Page-App (Vanilla JS + Supabase) */
+(() => {
+  "use strict";
+  const CFG = window.PZ_CONFIG;
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  });
+  const BUCKET = "maengel-fotos";
+  const $app = document.getElementById("app");
+
+  const STATUS = { offen: "Offen", in_bearbeitung: "In Bearbeitung", erledigt: "Erledigt" };
+  const PRIO = { 1: "dringend", 2: "wichtig", 3: "nachrangig" };
+
+  const S = { session: null, me: null, standorte: [], profiles: [], list: [], urlCache: new Map(), recovery: false,
+    filter: load("pz_filter", { scope: "alle", status: "offen", standort: "", prio: "", q: "" }) };
+
+  // ---------- Helpers ----------
+  function load(k, d) { try { const v = localStorage.getItem(k); return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  function lget(k) { try { return localStorage.getItem(k); } catch { return null; } }
+  function lset(k, v) { try { localStorage.setItem(k, v); } catch {} }
+  const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const qs = (sel, el = document) => el.querySelector(sel);
+  const qsa = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+  const fmtDate = (d) => new Date(d).toLocaleString("de-AT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const fmtDay = (d) => new Date(d).toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const initials = (n) => (n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join("");
+  const isAdmin = () => S.me?.role === "admin" && S.me?.aktiv;
+  const shortStandort = (n) => (n || "").replace(/^Padelzone\s+/i, "");
+  const nameOf = (id) => S.profiles.find((p) => p.id === id)?.full_name || "Unbekannt";
+  const canEdit = (m) => isAdmin() || m.created_by === S.me?.id;
+
+  let toastT;
+  function toast(msg, err = false) {
+    const t = document.getElementById("toast");
+    t.textContent = msg; t.className = "show" + (err ? " err" : "");
+    clearTimeout(toastT); toastT = setTimeout(() => (t.className = ""), err ? 4500 : 2600);
+  }
+  function fail(e) { console.error(e); toast(e?.message || String(e), true); }
+
+  const I = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    back: '<path d="M15 18l-6-6 6-6"/>',
+    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+    x: '<path d="M18 6L6 18M6 6l12 12"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+    alert: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    refresh: '<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    pin: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    check: '<path d="M20 6L9 17l-5-5"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    clip: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
+  };
+  const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+  // ---------- Layout ----------
+  function shell({ title, sub = "PADELZONE Mängel", back = null, actions = "", body, nav = true }) {
+    const r = location.hash || "#/";
+    const act = (p) => (p === "#/" ? r === "#/" || r === "" : r.startsWith(p)) ? "active" : "";
+    $app.innerHTML = `
+      <header class="topbar">
+        ${back ? `<a class="icon-btn" href="${back}" aria-label="Zurück">${ic("back")}</a>` : ""}
+        <div class="title"><div class="sub">${h(sub)}</div><h1>${h(title)}</h1></div>
+        ${actions}
+      </header>
+      <main id="main">${body}</main>
+      ${nav ? `<nav class="bottomnav">
+        <a href="#/" class="${act("#/")}">${ic("list")}Mängel</a>
+        <div class="fab-slot"><a class="fab" href="#/neu" aria-label="Neuer Mangel">${ic("plus")}</a></div>
+        ${isAdmin() ? `<a href="#/admin" class="${act("#/admin")}">${ic("users")}Admin</a>` : ""}
+        <a href="#/profil" class="${act("#/profil")}">${ic("user")}Profil</a>
+      </nav>` : ""}`;
+    window.scrollTo(0, 0);
+  }
+  const loading = () => `<div class="loading"><div class="spinner"></div></div>`;
+
+  function sheet(html, onMount) {
+    const bg = document.createElement("div");
+    bg.className = "sheet-bg";
+    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(bg);
+    const close = () => bg.remove();
+    bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+    qsa("[data-close]", bg).forEach((b) => b.addEventListener("click", close));
+    onMount?.(bg, close);
+    return close;
+  }
+
+  function lightbox(src) {
+    const d = document.createElement("div");
+    d.className = "lightbox";
+    d.innerHTML = `<button class="icon-btn" aria-label="Schließen">${ic("x")}</button><img src="${h(src)}" alt="Foto">`;
+    d.addEventListener("click", () => d.remove());
+    document.body.appendChild(d);
+  }
+
+  // ---------- Data ----------
+  async function loadMe() {
+    const { data, error } = await sb.from("profiles").select("*").eq("id", S.session.user.id).maybeSingle();
+    if (error) throw error;
+    S.me = data;
+  }
+  async function loadBase() {
+    const [st, pr] = await Promise.all([
+      sb.from("standorte").select("*").order("name"),
+      sb.from("profiles").select("id, full_name, email, role, aktiv, alle_sehen, benachrichtigen, created_at").order("full_name"),
+    ]);
+    if (st.error) throw st.error;
+    if (pr.error) throw pr.error;
+    S.standorte = st.data; S.profiles = pr.data;
+  }
+  async function signedUrls(paths) {
+    const need = paths.filter((p) => { const c = S.urlCache.get(p); return !c || c.exp < Date.now(); });
+    if (need.length) {
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(need, 3600);
+      if (!error) data.forEach((d) => d.signedUrl && S.urlCache.set(d.path, { url: d.signedUrl, exp: Date.now() + 3500e3 }));
+    }
+    return paths.map((p) => S.urlCache.get(p)?.url || "");
+  }
+
+  async function compress(file) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const max = 1600, sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+      return blob || file;
+    } catch { return file; }
+  }
+  async function uploadPhotos(mangelId, files) {
+    for (const f of files) {
+      const blob = await compress(f);
+      const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+      const path = `${mangelId}/${crypto.randomUUID()}.${ext}`;
+      const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || "image/jpeg" });
+      if (up.error) throw up.error;
+      const ins = await sb.from("fotos").insert({ mangel_id: mangelId, path });
+      if (ins.error) throw ins.error;
+    }
+  }
+
+  // ---------- Auth screens ----------
+  function authView(mode = "login", msg = "") {
+    const titles = { login: "Anmelden", register: "Zugang beantragen", forgot: "Passwort vergessen" };
+    $app.innerHTML = `
+      <div class="auth">
+        <div class="hero">
+          <div class="logo-mark big">PADELZONE</div>
+          <h1>Mängel<br><em>dokumentation</em></h1>
+          <p>Schäden und Mängel an Courts und Anlagen schnell erfassen, mit Fotos dokumentieren und den Status verfolgen.</p>
+        </div>
+        <div class="panel"><div class="panel-inner">
+          <h2 style="margin:0 0 16px;font-size:20px;font-weight:800">${titles[mode]}</h2>
+          ${msg ? `<div class="alert info" style="margin-bottom:14px">${h(msg)}</div>` : ""}
+          <form id="authForm" autocomplete="on">
+            ${mode === "register" ? `<div class="field"><label for="fn">Vor- und Nachname</label><input class="input" id="fn" name="name" required autocomplete="name"></div>` : ""}
+            <div class="field"><label for="em">E-Mail</label><input class="input" id="em" type="email" name="email" required autocomplete="username" inputmode="email"></div>
+            ${mode !== "forgot" ? `<div class="field"><label for="pw">Passwort</label><input class="input" id="pw" type="password" name="password" required minlength="8" autocomplete="${mode === "login" ? "current-password" : "new-password"}"></div>` : ""}
+            <button class="btn block" type="submit">${mode === "login" ? "Einloggen" : mode === "register" ? "Zugang beantragen" : "Link senden"}</button>
+          </form>
+          <div class="center" style="margin-top:14px;display:flex;flex-direction:column;gap:2px">
+            ${mode !== "login" ? `<button class="linkbtn" data-mode="login">Zurück zum Login</button>` : `
+              <button class="linkbtn" data-mode="forgot">Passwort vergessen?</button>
+              <button class="linkbtn" data-mode="register">Noch kein Zugang? Hier beantragen</button>`}
+          </div>
+        </div></div>
+      </div>`;
+    qsa("[data-mode]").forEach((b) => b.addEventListener("click", () => authView(b.dataset.mode)));
+    qs("#authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target), btn = qs("button[type=submit]", e.target);
+      btn.disabled = true;
+      try {
+        const email = String(f.get("email")).trim();
+        if (mode === "login") {
+          const { error } = await sb.auth.signInWithPassword({ email, password: f.get("password") });
+          if (error) throw new Error(error.message === "Invalid login credentials" ? "E-Mail oder Passwort falsch" : error.message);
+        } else if (mode === "register") {
+          const { data, error } = await sb.auth.signUp({ email, password: f.get("password"),
+            options: { data: { full_name: String(f.get("name")).trim() }, emailRedirectTo: location.href.split("#")[0] } });
+          if (error) throw error;
+          if (!data.session) authView("login", "Fast geschafft: Bitte bestätige deine E-Mail-Adresse über den Link, den wir dir geschickt haben. Danach schaltet ein Admin deinen Zugang frei.");
+        } else {
+          const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
+          if (error) throw error;
+          authView("login", "Falls ein Konto existiert, wurde ein Link zum Zurücksetzen verschickt.");
+        }
+      } catch (err) { fail(err); } finally { btn.disabled = false; }
+    });
+  }
+
+  function pendingView() {
+    $app.innerHTML = `
+      <div class="auth"><div class="hero"><div class="logo-mark big">PADELZONE</div>
+        <h1>Fast <em>geschafft</em></h1><p>Hallo ${h(S.me?.full_name)}, dein Zugang wurde angelegt und muss noch von einem Admin freigeschaltet werden.</p></div>
+        <div class="panel"><div class="panel-inner">
+          <div class="alert info" style="margin-bottom:16px">${ic("lock")} Sobald du freigeschaltet bist, kannst du Mängel erfassen.</div>
+          <div class="btn-row"><button class="btn dark" id="chk">${ic("refresh")} Erneut prüfen</button><button class="btn ghost" id="lo">Abmelden</button></div>
+        </div></div></div>`;
+    qs("#chk").onclick = () => boot();
+    qs("#lo").onclick = () => sb.auth.signOut();
+  }
+
+  function recoveryView() {
+    sheet(`<h3>Neues Passwort festlegen</h3>
+      <form id="rf"><div class="field"><label>Neues Passwort</label><input class="input" type="password" name="pw" minlength="8" required autocomplete="new-password"></div>
+      <button class="btn block">Speichern</button></form>`, (el, close) => {
+      qs("#rf", el).onsubmit = async (e) => {
+        e.preventDefault();
+        const { error } = await sb.auth.updateUser({ password: new FormData(e.target).get("pw") });
+        if (error) return fail(error);
+        S.recovery = false; close(); toast("Passwort geändert");
+      };
+    });
+  }
+
+  // ---------- List ----------
+  async function listView() {
+    const F = S.filter;
+    const othersVisible = isAdmin() || S.me.alle_sehen;
+    shell({
+      title: "Mängelübersicht",
+      actions: `${isAdmin() ? `<button class="icon-btn" id="exp" aria-label="Als Excel/CSV exportieren">${ic("download")}</button>` : ""}
+        <button class="icon-btn" id="rel" aria-label="Aktualisieren">${ic("refresh")}</button>`,
+      body: loading(),
+    });
+    qs("#rel").onclick = () => { S.list = []; listView(); };
+    if (qs("#exp")) qs("#exp").onclick = exportCsv;
+
+    try {
+      const { data, error } = await sb.from("maengel")
+        .select("*, standorte(name), fotos(path, created_at)")
+        .order("created_at", { ascending: false }).limit(1000);
+      if (error) throw error;
+      S.list = data;
+    } catch (e) { fail(e); qs("#main").innerHTML = `<div class="empty"><b>Laden fehlgeschlagen</b>${h(e.message)}</div>`; return; }
+
+    const anyOthers = S.list.some((m) => m.created_by !== S.me.id);
+    const showScope = othersVisible || anyOthers;
+    if (!showScope) F.scope = "alle";
+
+    const render = () => {
+      save("pz_filter", F);
+      const q = F.q.trim().toLowerCase();
+      const base = S.list.filter((m) =>
+        (F.scope === "alle" || m.created_by === S.me.id) &&
+        (!F.standort || String(m.standort_id) === F.standort) &&
+        (!F.prio || String(m.prioritaet) === F.prio) &&
+        (!q || [m.beschreibung, m.ort, m.gewerk, m.standorte?.name, "#" + m.nr, nameOf(m.created_by)].join(" ").toLowerCase().includes(q)));
+      const cnt = { offen: 0, in_bearbeitung: 0, erledigt: 0 };
+      base.forEach((m) => cnt[m.status]++);
+      const items = base.filter((m) => F.status === "alle" || m.status === F.status)
+        .sort((a, b) => (a.status === "erledigt") - (b.status === "erledigt") || a.prioritaet - b.prioritaet || new Date(b.created_at) - new Date(a.created_at));
+
+      const usedStandorte = S.standorte.filter((s) => S.list.some((m) => m.standort_id === s.id));
+      qs("#main").innerHTML = `
+        ${installTip()}
+        <div class="stats">
+          <div class="stat"><div class="v">${cnt.offen}</div><div class="k">Offen</div></div>
+          <div class="stat"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></div>
+          <div class="stat"><div class="v">${base.filter((m) => m.status !== "erledigt" && m.prioritaet === 1).length}</div><div class="k">Dringend</div></div>
+        </div>
+        ${showScope ? `<div class="seg" id="scope">
+          <button data-v="meine" class="${F.scope === "meine" ? "on" : ""}">Meine Mängel</button>
+          <button data-v="alle" class="${F.scope === "alle" ? "on" : ""}">Alle sichtbaren</button></div>` : ""}
+        <div class="seg" id="stseg">
+          ${["offen", "in_bearbeitung", "erledigt", "alle"].map((s) => `<button data-v="${s}" class="${F.status === s ? "on" : ""}">${s === "alle" ? "Alle" : STATUS[s]}<span class="n">${s === "alle" ? base.length : cnt[s]}</span></button>`).join("")}
+        </div>
+        <div class="toolbar"><input class="input" id="q" type="search" placeholder="Suchen (Text, Court, #Nr, Person)…" value="${h(F.q)}"></div>
+        <div class="filters">
+          <select class="input" id="fs"><option value="">Alle Standorte</option>${usedStandorte.map((s) => `<option value="${s.id}" ${F.standort == s.id ? "selected" : ""}>${h(shortStandort(s.name))}</option>`).join("")}</select>
+          <select class="input" id="fp"><option value="">Alle Prioritäten</option>${[1, 2, 3].map((p) => `<option value="${p}" ${F.prio == p ? "selected" : ""}>${p} – ${PRIO[p]}</option>`).join("")}</select>
+        </div>
+        <div id="items">${items.length ? items.map(itemHtml).join("") : `<div class="empty">${ic("clip")}<b>Keine Mängel gefunden</b>${S.list.length ? "Filter anpassen oder" : "Erfasse den ersten Mangel über"} den grünen Plus-Button.</div>`}</div>`;
+
+      qsa("#scope button").forEach((b) => (b.onclick = () => { F.scope = b.dataset.v; render(); }));
+      qsa("#stseg button").forEach((b) => (b.onclick = () => { F.status = b.dataset.v; render(); }));
+      qs("#fs").onchange = (e) => { F.standort = e.target.value; render(); };
+      qs("#fp").onchange = (e) => { F.prio = e.target.value; render(); };
+      let tq; qs("#q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { F.q = e.target.value; const pos = e.target.selectionStart; render(); const n = qs("#q"); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
+      const tip = qs("#tipx"); if (tip) tip.onclick = () => { lset("pz_tip", "1"); qs(".install-tip").remove(); };
+      // Thumbnails nachladen
+      const withFoto = items.filter((m) => m.fotos?.length);
+      const paths = withFoto.map((m) => [...m.fotos].sort((a, b) => a.created_at.localeCompare(b.created_at))[0].path);
+      if (paths.length) signedUrls(paths).then((urls) => urls.forEach((u, i) => {
+        const el = qs(`[data-thumb="${withFoto[i].id}"]`);
+        if (el && u) el.innerHTML = `<img src="${h(u)}" alt="" loading="lazy">`;
+      }));
+    };
+    render();
+  }
+
+  function itemHtml(m) {
+    return `<a class="m-item p${m.prioritaet} ${m.status === "erledigt" ? "done" : ""}" href="#/mangel/${m.id}">
+      <div class="thumb" data-thumb="${m.id}">${ic(m.fotos?.length ? "image" : "clip")}</div>
+      <div class="body">
+        <div class="meta"><span>#${m.nr}</span><span>·</span><span>${fmtDay(m.created_at)}</span>
+          <span class="badge ${m.status}">${STATUS[m.status]}</span>
+          ${m.gesperrt && m.status !== "erledigt" ? `<span class="badge lock">Gesperrt</span>` : ""}
+          ${m.prioritaet === 1 && m.status !== "erledigt" ? `<span class="badge p1">Dringend</span>` : ""}</div>
+        <div class="loc">${h(shortStandort(m.standorte?.name))} · ${/^\d+$/.test(m.ort) ? "Court " : ""}${h(m.ort)}</div>
+        <div class="desc">${h(m.beschreibung)}</div>
+        ${m.created_by !== S.me.id ? `<div class="meta" style="margin-top:4px">von ${h(nameOf(m.created_by))}</div>` : ""}
+      </div></a>`;
+  }
+
+  function installTip() {
+    const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (standalone || lget("pz_tip")) return "";
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    return `<div class="install-tip"><div><b>Tipp: Auf den Startbildschirm legen</b><br>
+      ${ios ? "In Safari unten auf <b>Teilen</b> tippen und dann <b>„Zum Home-Bildschirm“</b> wählen." : "Im Browser-Menü (⋮) <b>„Zum Startbildschirm hinzufügen“</b> bzw. <b>„App installieren“</b> wählen."}</div>
+      <button class="x" id="tipx" aria-label="Hinweis schließen">×</button></div>`;
+  }
+
+  function exportCsv() {
+    const rows = [["Nr", "Erfasst am", "Standort", "Court/Ort", "Beschreibung", "Status", "Priorität", "Beauftragtes Gewerk", "Gesperrt", "Erfasst von", "Erledigt am", "Fotos"]];
+    S.list.forEach((m) => rows.push([m.nr, fmtDate(m.created_at), m.standorte?.name, m.ort, m.beschreibung, STATUS[m.status], m.prioritaet, m.gewerk || "", m.gesperrt ? "ja" : "nein", nameOf(m.created_by), m.erledigt_at ? fmtDate(m.erledigt_at) : "", m.fotos?.length || 0]));
+    const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `Padelzone_Maengel_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // ---------- Form (neu / bearbeiten) ----------
+  async function formView(id = null) {
+    let m = { standort_id: Number(lget("pz_last_standort")) || "", ort: "", beschreibung: "", status: "offen", prioritaet: 2, gewerk: "", gesperrt: false };
+    let existingFotos = [];
+    if (id) {
+      shell({ title: "Mangel bearbeiten", back: `#/mangel/${id}`, body: loading(), nav: false });
+      const { data, error } = await sb.from("maengel").select("*, fotos(id, path, created_at)").eq("id", id).single();
+      if (error) return fail(error);
+      m = data; existingFotos = data.fotos.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    }
+    const newFiles = [];
+    const presetOrt = CFG.orte.includes(m.ort);
+    const aktiveStandorte = S.standorte.filter((s) => s.aktiv || s.id === m.standort_id);
+
+    shell({
+      title: id ? `Mangel #${m.nr} bearbeiten` : "Neuer Mangel", back: id ? `#/mangel/${id}` : "#/", nav: false,
+      body: `<form id="mf" novalidate>
+        <div class="card">
+          <h2>${ic("pin").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Standort</h2>
+          <div class="field"><label for="st">Standort *</label>
+            <select class="input" id="st" required><option value="">Bitte wählen…</option>
+            ${aktiveStandorte.map((s) => `<option value="${s.id}" ${s.id === m.standort_id ? "selected" : ""}>${h(s.name)}</option>`).join("")}</select></div>
+          <div class="field"><span class="label">Court / Ort *</span>
+            <div class="chips" id="orte">${CFG.orte.map((o) => `<button type="button" class="chip ${m.ort === o ? "on" : ""}" data-v="${h(o)}">${h(o)}</button>`).join("")}
+              <button type="button" class="chip ${m.ort && !presetOrt ? "on" : ""}" data-v="__other">Anderer Ort</button></div>
+            <input class="input ${m.ort && !presetOrt ? "" : "hidden"}" id="ortx" style="margin-top:8px" placeholder="z. B. Eingang, Umkleide, Bar, Parkplatz…" value="${presetOrt ? "" : h(m.ort)}">
+          </div>
+        </div>
+        <div class="card">
+          <h2>Details</h2>
+          <div class="field"><label for="ds">Beschreibung *</label><textarea class="input" id="ds" required placeholder="Was ist kaputt bzw. fehlt? Wo genau?">${h(m.beschreibung)}</textarea></div>
+          <div class="field"><span class="label">Priorität</span>
+            <div class="prio-pick" id="pr">${[1, 2, 3].map((p) => `<button type="button" class="chip p${p} ${m.prioritaet === p ? "on" : ""}" data-v="${p}">${p}<small>${PRIO[p]}</small></button>`).join("")}</div></div>
+          <div class="field"><label for="gw">Beauftragtes Gewerk</label>
+            <input class="input" id="gw" list="gwl" placeholder="optional" value="${h(m.gewerk)}"><datalist id="gwl">${CFG.gewerke.map((g) => `<option value="${h(g)}">`).join("")}</datalist></div>
+          ${id ? `<div class="field"><span class="label">Status</span><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button type="button" class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div></div>` : ""}
+          <label class="switch danger"><input type="checkbox" id="gs" ${m.gesperrt ? "checked" : ""}><span>Court/Ort gesperrt<small>Bei akuter Gefahr sofort sperren und Leitung informieren.</small></span></label>
+        </div>
+        <div class="card">
+          <h2>Fotos</h2>
+          <div class="photo-grid" id="pg"></div>
+          <div class="hint">Tipp: Mehrere Fotos möglich – Übersicht und Detailaufnahme.</div>
+        </div>
+        <div style="margin-top:16px"><button class="btn block" id="sv" type="submit">${id ? "Änderungen speichern" : "Mangel speichern"}</button></div>
+      </form>`,
+    });
+
+    let ort = m.ort, prio = m.prioritaet, status = m.status;
+    qsa("#orte .chip").forEach((b) => (b.onclick = () => {
+      qsa("#orte .chip").forEach((x) => x.classList.remove("on")); b.classList.add("on");
+      const other = b.dataset.v === "__other";
+      qs("#ortx").classList.toggle("hidden", !other);
+      if (other) { ort = qs("#ortx").value.trim(); qs("#ortx").focus(); } else ort = b.dataset.v;
+    }));
+    qs("#ortx").oninput = (e) => (ort = e.target.value.trim());
+    qsa("#pr .chip").forEach((b) => (b.onclick = () => { qsa("#pr .chip").forEach((x) => x.classList.remove("on")); b.classList.add("on"); prio = Number(b.dataset.v); }));
+    qsa("#sp button").forEach((b) => (b.onclick = () => { qsa("#sp button").forEach((x) => x.classList.remove("on")); b.classList.add("on"); status = b.dataset.v; }));
+
+    const renderPhotos = async () => {
+      const urls = existingFotos.length ? await signedUrls(existingFotos.map((f) => f.path)) : [];
+      qs("#pg").innerHTML =
+        existingFotos.map((f, i) => `<div class="photo"><img src="${h(urls[i])}" alt="Foto"><button type="button" class="rm" data-old="${f.id}" aria-label="Foto löschen">${ic("x")}</button></div>`).join("") +
+        newFiles.map((f, i) => `<div class="photo"><img src="${f.url}" alt="Neues Foto"><button type="button" class="rm" data-new="${i}" aria-label="Foto entfernen">${ic("x")}</button></div>`).join("") +
+        `<label class="photo-add">${ic("camera")}Foto aufnehmen<input type="file" accept="image/*" capture="environment" data-in></label>
+         <label class="photo-add">${ic("image")}Aus Galerie<input type="file" accept="image/*" multiple data-in></label>`;
+      qsa("[data-in]").forEach((inp) => (inp.onchange = () => {
+        Array.from(inp.files).forEach((file) => newFiles.push({ file, url: URL.createObjectURL(file) }));
+        renderPhotos();
+      }));
+      qsa("[data-new]").forEach((b) => (b.onclick = () => { newFiles.splice(Number(b.dataset.new), 1); renderPhotos(); }));
+      qsa("[data-old]").forEach((b) => (b.onclick = async () => {
+        if (!confirm("Dieses Foto endgültig löschen?")) return;
+        const f = existingFotos.find((x) => x.id === b.dataset.old);
+        const r1 = await sb.storage.from(BUCKET).remove([f.path]);
+        const r2 = await sb.from("fotos").delete().eq("id", f.id);
+        if (r1.error || r2.error) return fail(r1.error || r2.error);
+        existingFotos = existingFotos.filter((x) => x !== f); renderPhotos();
+      }));
+    };
+    renderPhotos();
+
+    qs("#mf").onsubmit = async (e) => {
+      e.preventDefault();
+      const standort_id = Number(qs("#st").value);
+      const beschreibung = qs("#ds").value.trim();
+      if (!standort_id) return toast("Bitte Standort wählen", true);
+      if (!ort) return toast("Bitte Court/Ort wählen", true);
+      if (!beschreibung) return toast("Bitte Beschreibung eingeben", true);
+      const btn = qs("#sv"); btn.disabled = true; btn.innerHTML = `<div class="spinner"></div> Speichern…`;
+      const row = { standort_id, ort, beschreibung, prioritaet: prio, gewerk: qs("#gw").value.trim() || null, gesperrt: qs("#gs").checked };
+      try {
+        lset("pz_last_standort", String(standort_id));
+        let mid = id;
+        if (id) {
+          const { error } = await sb.from("maengel").update({ ...row, status }).eq("id", id);
+          if (error) throw error;
+        } else {
+          mid = crypto.randomUUID();
+          const { error } = await sb.from("maengel").insert({ id: mid, ...row, created_by: S.me.id });
+          if (error) throw error;
+        }
+        if (newFiles.length) { btn.innerHTML = `<div class="spinner"></div> Fotos hochladen…`; await uploadPhotos(mid, newFiles.map((f) => f.file)); }
+        if (!id) {
+          sb.functions.invoke("notify", { body: { mangel_id: mid, app_url: location.href.split("#")[0] } })
+            .then(({ data, error }) => { if (error || data?.sent === false) console.warn("Benachrichtigung nicht versendet", error || data); });
+          toast("Mangel gespeichert – Admins werden informiert");
+        } else toast("Gespeichert");
+        location.hash = `#/mangel/${mid}`;
+      } catch (err) {
+        fail(err); btn.disabled = false; btn.textContent = id ? "Änderungen speichern" : "Mangel speichern";
+      }
+    };
+  }
+
+  // ---------- Detail ----------
+  async function detailView(id) {
+    shell({ title: "Mangel", back: "#/", body: loading() });
+    const { data: m, error } = await sb.from("maengel").select("*, standorte(name), fotos(id, path, created_at)").eq("id", id).maybeSingle();
+    if (error) return fail(error);
+    if (!m) { qs("#main").innerHTML = `<div class="empty"><b>Mangel nicht gefunden</b>Er wurde gelöscht oder ist für dich nicht freigegeben.</div>`; return; }
+    const [{ data: verlauf }, fr] = await Promise.all([
+      sb.from("verlauf").select("*").eq("mangel_id", id).order("created_at"),
+      isAdmin() ? sb.from("mangel_freigaben").select("user_id").eq("mangel_id", id) : Promise.resolve({ data: [] }),
+    ]);
+    const shared = (fr.data || []).map((x) => x.user_id);
+    const fotos = m.fotos.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const urls = fotos.length ? await signedUrls(fotos.map((f) => f.path)) : [];
+    const edit = canEdit(m);
+
+    shell({
+      title: `Mangel #${m.nr}`, sub: shortStandort(m.standorte?.name), back: "#/",
+      actions: edit ? `<a class="icon-btn" href="#/mangel/${id}/bearbeiten" aria-label="Bearbeiten">${ic("edit")}</a>` : "",
+      body: `
+        ${m.gesperrt && m.status !== "erledigt" ? `<div class="alert danger" style="margin-bottom:12px">${ic("lock")} Court/Ort ist gesperrt</div>` : ""}
+        <div class="card">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+            <span class="badge ${m.status}">${STATUS[m.status]}</span><span class="badge p${m.prioritaet}">Prio ${m.prioritaet} · ${PRIO[m.prioritaet]}</span>
+            ${m.freigegeben ? `<span class="badge share">Für alle freigegeben</span>` : ""}</div>
+          <dl class="kv">
+            <dt>Standort</dt><dd>${h(m.standorte?.name)}</dd>
+            <dt>Court/Ort</dt><dd>${h(m.ort)}</dd>
+            <dt>Gewerk</dt><dd>${h(m.gewerk || "–")}</dd>
+            <dt>Erfasst</dt><dd>${fmtDate(m.created_at)}<br><span style="font-weight:600;color:var(--muted)">von ${h(nameOf(m.created_by))}</span></dd>
+            ${m.erledigt_at ? `<dt>Erledigt</dt><dd>${fmtDate(m.erledigt_at)}</dd>` : ""}
+          </dl>
+          <div class="desc-box" style="margin-top:14px">${h(m.beschreibung)}</div>
+        </div>
+        ${fotos.length ? `<div class="card"><h2>Fotos (${fotos.length})</h2><div class="photo-grid">${urls.map((u) => `<div class="photo"><img src="${h(u)}" alt="Foto" data-zoom="${h(u)}" loading="lazy"></div>`).join("")}</div></div>` : ""}
+        ${edit ? `<div class="card"><h2>Status ändern</h2><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div></div>` : ""}
+        ${isAdmin() ? `<div class="card"><h2>Freigabe (Admin)</h2>
+          <label class="switch"><input type="checkbox" id="fg" ${m.freigegeben ? "checked" : ""}><span>Für alle Mitarbeiter sichtbar<small>Jeder aktive Mitarbeiter sieht diesen Mangel.</small></span></label>
+          <button class="btn ghost small" id="shr" style="margin-top:10px">${ic("share")} Einzelnen Mitarbeitern freigeben${shared.length ? ` (${shared.length})` : ""}</button>
+        </div>` : ""}
+        <div class="card"><h2>Verlauf & Kommentare</h2>
+          <ul class="timeline">${(verlauf || []).map((v) => `<li><div class="who">${fmtDate(v.created_at)} · ${h(nameOf(v.user_id))}</div>
+            ${v.status_neu ? `<div>${v.text === "Mangel erfasst" ? "Mangel erfasst – " : "Status: "}<span class="badge ${v.status_neu}">${STATUS[v.status_neu]}</span></div>` : ""}
+            ${v.text && v.text !== "Mangel erfasst" ? `<div style="white-space:pre-wrap">${h(v.text)}</div>` : ""}</li>`).join("")}</ul>
+          <form class="comment-form" id="cf"><input class="input" name="t" placeholder="Kommentar / Update hinzufügen…" required><button class="btn small">Senden</button></form>
+        </div>
+        ${isAdmin() ? `<div style="margin-top:18px"><button class="btn danger block" id="del">${ic("trash")} Mangel löschen</button></div>` : ""}`,
+    });
+
+    qsa("[data-zoom]").forEach((im) => (im.onclick = () => lightbox(im.dataset.zoom)));
+    qsa("#sp button").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.v === m.status) return;
+      const { error } = await sb.from("maengel").update({ status: b.dataset.v }).eq("id", id);
+      if (error) return fail(error);
+      toast(`Status: ${STATUS[b.dataset.v]}`); detailView(id);
+    }));
+    qs("#cf").onsubmit = async (e) => {
+      e.preventDefault();
+      const t = new FormData(e.target).get("t").trim(); if (!t) return;
+      const { error } = await sb.from("verlauf").insert({ mangel_id: id, text: t, user_id: S.me.id });
+      if (error) return fail(error);
+      detailView(id);
+    };
+    if (isAdmin()) {
+      qs("#fg").onchange = async (e) => {
+        const { error } = await sb.from("maengel").update({ freigegeben: e.target.checked }).eq("id", id);
+        if (error) { e.target.checked = !e.target.checked; return fail(error); }
+        toast(e.target.checked ? "Für alle freigegeben" : "Freigabe entfernt");
+      };
+      qs("#shr").onclick = () => shareSheet(id, shared);
+      qs("#del").onclick = async () => {
+        if (!confirm(`Mangel #${m.nr} inkl. Fotos endgültig löschen?`)) return;
+        if (fotos.length) await sb.storage.from(BUCKET).remove(fotos.map((f) => f.path));
+        const { error } = await sb.from("maengel").delete().eq("id", id);
+        if (error) return fail(error);
+        toast("Gelöscht"); location.hash = "#/";
+      };
+    }
+  }
+
+  function shareSheet(mangelId, shared) {
+    const users = S.profiles.filter((p) => p.aktiv && p.role !== "admin");
+    sheet(`<h3>Mangel freigeben für…</h3>
+      <div class="check-list">${users.length ? users.map((u) => `<label><input type="checkbox" value="${u.id}" ${shared.includes(u.id) ? "checked" : ""}>${h(u.full_name)} <span style="color:var(--muted);font-size:12px">${h(u.email)}</span></label>`).join("") : `<p class="hint">Keine aktiven Mitarbeiter vorhanden.</p>`}</div>
+      <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="ok">Speichern</button></div>`, (el, close) => {
+      qs("#ok", el).onclick = async () => {
+        const sel = qsa("input:checked", el).map((i) => i.value);
+        const add = sel.filter((x) => !shared.includes(x)), rem = shared.filter((x) => !sel.includes(x));
+        if (add.length) { const { error } = await sb.from("mangel_freigaben").insert(add.map((user_id) => ({ mangel_id: mangelId, user_id }))); if (error) return fail(error); }
+        if (rem.length) { const { error } = await sb.from("mangel_freigaben").delete().eq("mangel_id", mangelId).in("user_id", rem); if (error) return fail(error); }
+        close(); toast("Freigabe gespeichert"); detailView(mangelId);
+      };
+    });
+  }
+
+  // ---------- Admin ----------
+  async function adminView() {
+    if (!isAdmin()) { location.hash = "#/"; return; }
+    shell({ title: "Verwaltung", body: loading() });
+    await loadBase();
+    const pending = S.profiles.filter((p) => !p.aktiv);
+    const active = S.profiles.filter((p) => p.aktiv);
+    const row = (p) => `<div class="u-item" data-u="${p.id}"><div class="avatar">${h(initials(p.full_name))}</div>
+      <div class="body"><div class="name">${h(p.full_name)} ${p.role === "admin" ? `<span class="badge p3">Admin</span>` : ""} ${p.alle_sehen && p.role !== "admin" ? `<span class="badge share">sieht alle</span>` : ""}</div><div class="mail">${h(p.email)}</div></div>
+      ${!p.aktiv ? `<span class="badge offen">Inaktiv</span>` : ""}</div>`;
+    qs("#main").innerHTML = `
+      <div class="btn-row" style="margin-bottom:14px"><button class="btn" id="nu">${ic("plus")} Mitarbeiter anlegen</button></div>
+      ${pending.length ? `<div class="section-title">Wartet auf Freischaltung / inaktiv (${pending.length})</div><div class="card">${pending.map(row).join("")}</div>` : ""}
+      <div class="section-title">Aktive Benutzer (${active.length})</div>
+      <div class="card">${active.map(row).join("")}</div>
+      <div class="section-title">Standorte</div>
+      <div class="card"><p class="hint" style="margin-top:0">${S.standorte.filter((s) => s.aktiv).length} aktive Standorte</p><button class="btn ghost small" id="sto">${ic("pin")} Standorte verwalten</button></div>`;
+    qs("#nu").onclick = newUserSheet;
+    qs("#sto").onclick = standorteSheet;
+    qsa("[data-u]").forEach((el) => (el.onclick = () => userSheet(S.profiles.find((p) => p.id === el.dataset.u))));
+  }
+
+  async function callAdmin(body) {
+    const { data, error } = await sb.functions.invoke("admin-users", { body });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context.json(); msg = j.error || msg; } catch {}
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  function newUserSheet() {
+    sheet(`<h3>Mitarbeiter anlegen</h3>
+      <form id="nf">
+        <div class="field"><label>Vor- und Nachname</label><input class="input" name="n" required></div>
+        <div class="field"><label>E-Mail (Login)</label><input class="input" type="email" name="e" required autocomplete="off"></div>
+        <div class="field"><label>Startpasswort (min. 8 Zeichen)</label><input class="input" name="p" required minlength="8" autocomplete="off" value="${h(genPw())}"><div class="hint">Gib dem Mitarbeiter E-Mail und Passwort weiter. Er kann es im Profil ändern.</div></div>
+        <div class="field"><label>Rolle</label><select class="input" name="r"><option value="mitarbeiter">Mitarbeiter</option><option value="admin">Admin</option></select></div>
+        <label class="switch"><input type="checkbox" name="a"><span>Darf alle Mängel sehen<small>Sonst nur eigene, freigegebene und die seiner Standorte.</small></span></label>
+        <div class="btn-row" style="margin-top:16px"><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn">Anlegen</button></div>
+      </form>`, (el, close) => {
+      qs("#nf", el).onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target), btn = qs("button:not([data-close])", e.target);
+        btn.disabled = true;
+        try {
+          await callAdmin({ action: "create", full_name: f.get("n").trim(), email: f.get("e").trim(), password: f.get("p"), role: f.get("r"), alle_sehen: !!f.get("a") });
+          const text = `PADELZONE Mängeldokumentation\nLink: ${location.href.split("#")[0]}\nE-Mail: ${f.get("e").trim()}\nPasswort: ${f.get("p")}`;
+          close();
+          sheet(`<h3>Zugang angelegt ✓</h3><p>Diese Zugangsdaten an den Mitarbeiter weitergeben:</p><div class="desc-box" id="cred">${h(text)}</div>
+            <div class="btn-row" style="margin-top:14px"><button class="btn ghost" data-close>Schließen</button><button class="btn" id="cp">Kopieren</button></div>`, (el2) => {
+            qs("#cp", el2).onclick = async () => {
+              try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Kopiert"); } } catch {}
+            };
+          });
+          adminView();
+        } catch (err) { fail(err); btn.disabled = false; }
+      };
+    });
+  }
+  function genPw() {
+    const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    const r = crypto.getRandomValues(new Uint32Array(10));
+    return "Pz-" + Array.from(r, (x) => a[x % a.length]).join("");
+  }
+
+  async function userSheet(p) {
+    const { data: sf } = await sb.from("standort_freigaben").select("standort_id").eq("user_id", p.id);
+    const mine = (sf || []).map((x) => x.standort_id);
+    const self = p.id === S.me.id;
+    sheet(`<h3>${h(p.full_name)}</h3><p class="hint" style="margin-top:-8px">${h(p.email)}</p>
+      <div class="field"><label>Name</label><input class="input" id="un" value="${h(p.full_name)}"></div>
+      <div class="field"><label>Rolle</label><select class="input" id="ur" ${self ? "disabled" : ""}><option value="mitarbeiter" ${p.role === "mitarbeiter" ? "selected" : ""}>Mitarbeiter</option><option value="admin" ${p.role === "admin" ? "selected" : ""}>Admin</option></select></div>
+      <label class="switch"><input type="checkbox" id="ua" ${p.aktiv ? "checked" : ""} ${self ? "disabled" : ""}><span>Zugang aktiv<small>Inaktive Benutzer können die App nicht nutzen.</small></span></label>
+      <label class="switch"><input type="checkbox" id="us" ${p.alle_sehen ? "checked" : ""}><span>Darf alle Mängel sehen</span></label>
+      <label class="switch"><input type="checkbox" id="ub" ${p.benachrichtigen ? "checked" : ""}><span>E-Mail bei neuen Mängeln<small>Gilt für Admins.</small></span></label>
+      <div class="field" style="margin-top:12px"><span class="label">Sieht alle Mängel dieser Standorte</span>
+        <div class="check-list" id="usf" style="max-height:220px;overflow:auto">${S.standorte.map((s) => `<label><input type="checkbox" value="${s.id}" ${mine.includes(s.id) ? "checked" : ""}>${h(shortStandort(s.name))}</label>`).join("")}</div></div>
+      <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="usv">Speichern</button></div>
+      <div class="btn-row" style="margin-top:10px"><button class="btn ghost small" id="upw">Neues Passwort setzen</button>${self ? "" : `<button class="btn danger small" id="udl">Benutzer löschen</button>`}</div>`, (el, close) => {
+      qs("#usv", el).onclick = async () => {
+        const upd = { full_name: qs("#un", el).value.trim() || p.full_name, alle_sehen: qs("#us", el).checked, benachrichtigen: qs("#ub", el).checked };
+        if (!self) { upd.role = qs("#ur", el).value; upd.aktiv = qs("#ua", el).checked; }
+        const { error } = await sb.from("profiles").update(upd).eq("id", p.id);
+        if (error) return fail(error);
+        const sel = qsa("#usf input:checked", el).map((i) => Number(i.value));
+        const add = sel.filter((x) => !mine.includes(x)), rem = mine.filter((x) => !sel.includes(x));
+        if (add.length) { const r = await sb.from("standort_freigaben").insert(add.map((standort_id) => ({ user_id: p.id, standort_id }))); if (r.error) return fail(r.error); }
+        if (rem.length) { const r = await sb.from("standort_freigaben").delete().eq("user_id", p.id).in("standort_id", rem); if (r.error) return fail(r.error); }
+        close(); toast("Gespeichert"); if (self) await loadMe(); adminView();
+      };
+      qs("#upw", el).onclick = async () => {
+        const pw = prompt("Neues Passwort (min. 8 Zeichen):", genPw());
+        if (!pw) return;
+        try { await callAdmin({ action: "password", user_id: p.id, password: pw }); toast("Passwort gesetzt"); } catch (e) { fail(e); }
+      };
+      const dl = qs("#udl", el);
+      if (dl) dl.onclick = async () => {
+        if (!confirm(`${p.full_name} wirklich löschen? Hat der Benutzer bereits Mängel erfasst, wird er nur deaktiviert.`)) return;
+        try { const r = await callAdmin({ action: "delete", user_id: p.id }); toast(r.deaktiviert ? "Benutzer deaktiviert (hat Mängel)" : "Benutzer gelöscht"); close(); adminView(); } catch (e) { fail(e); }
+      };
+    });
+  }
+
+  function standorteSheet() {
+    sheet(`<h3>Standorte</h3>
+      <form id="sa" class="comment-form" style="margin:0 0 12px"><input class="input" name="n" placeholder="Neuer Standort, z. B. Padelzone Salzburg" required><button class="btn small">Hinzufügen</button></form>
+      <div class="check-list">${S.standorte.map((s) => `<label><input type="checkbox" data-s="${s.id}" ${s.aktiv ? "checked" : ""}>${h(s.name)}</label>`).join("")}</div>
+      <p class="hint">Abgehakt = in der Auswahl sichtbar. Deaktivierte Standorte bleiben bei bestehenden Mängeln erhalten.</p>
+      <div class="btn-row" style="margin-top:12px"><button class="btn ghost" data-close>Fertig</button></div>`, (el, close) => {
+      qs("#sa", el).onsubmit = async (e) => {
+        e.preventDefault();
+        const { error } = await sb.from("standorte").insert({ name: new FormData(e.target).get("n").trim() });
+        if (error) return fail(error);
+        await loadBase(); close(); standorteSheet(); toast("Standort hinzugefügt");
+      };
+      qsa("[data-s]", el).forEach((c) => (c.onchange = async () => {
+        const { error } = await sb.from("standorte").update({ aktiv: c.checked }).eq("id", Number(c.dataset.s));
+        if (error) return fail(error);
+        const s = S.standorte.find((x) => x.id === Number(c.dataset.s)); if (s) s.aktiv = c.checked;
+      }));
+    });
+  }
+
+  // ---------- Profil ----------
+  function profileView() {
+    const theme = lget("pz_theme") || "auto";
+    shell({ title: "Mein Profil", body: `
+      <div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:52px;height:52px;font-size:18px">${h(initials(S.me.full_name))}</div>
+        <div><div style="font-weight:800;font-size:17px">${h(S.me.full_name)}</div><div class="hint" style="margin:0">${h(S.me.email)} · ${S.me.role === "admin" ? "Admin" : "Mitarbeiter"}</div></div></div>
+      <div class="card"><h2>Einstellungen</h2>
+        <div class="field"><label>Name</label><input class="input" id="pn" value="${h(S.me.full_name)}"></div>
+        <label class="switch"><input type="checkbox" id="pb" ${S.me.benachrichtigen ? "checked" : ""}><span>E-Mail-Bestätigung für meine Mängel</span></label>
+        <div class="field" style="margin-top:10px"><label>Darstellung</label><select class="input" id="pt">
+          <option value="auto" ${theme === "auto" ? "selected" : ""}>Automatisch</option><option value="light" ${theme === "light" ? "selected" : ""}>Hell</option><option value="dark" ${theme === "dark" ? "selected" : ""}>Dunkel</option></select></div>
+        <button class="btn dark block" id="ps">Speichern</button></div>
+      <div class="card"><h2>Passwort ändern</h2>
+        <form id="pf"><div class="field"><input class="input" type="password" name="pw" minlength="8" required placeholder="Neues Passwort (min. 8 Zeichen)" autocomplete="new-password"></div>
+        <button class="btn ghost block">Passwort ändern</button></form></div>
+      <div style="margin-top:16px"><button class="btn danger block" id="lo">Abmelden</button></div>
+      <p class="hint center" style="margin-top:18px">PADELZONE Mängeldokumentation</p>` });
+    qs("#ps").onclick = async () => {
+      const { error } = await sb.from("profiles").update({ full_name: qs("#pn").value.trim() || S.me.full_name, benachrichtigen: qs("#pb").checked }).eq("id", S.me.id);
+      if (error) return fail(error);
+      const t = qs("#pt").value; lset("pz_theme", t); applyTheme();
+      await loadMe(); await loadBase(); toast("Gespeichert"); profileView();
+    };
+    qs("#pf").onsubmit = async (e) => {
+      e.preventDefault();
+      const { error } = await sb.auth.updateUser({ password: new FormData(e.target).get("pw") });
+      if (error) return fail(error);
+      e.target.reset(); toast("Passwort geändert");
+    };
+    qs("#lo").onclick = () => sb.auth.signOut();
+  }
+
+  function applyTheme() {
+    const t = lget("pz_theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  }
+
+  // ---------- Router ----------
+  async function route() {
+    if (!S.session) return authView();
+    if (!S.me || !S.me.aktiv) return pendingView();
+    const r = (location.hash || "#/").slice(1);
+    let mm;
+    try {
+      if (r === "/" || r === "") await listView();
+      else if (r === "/neu") await formView();
+      else if ((mm = r.match(/^\/mangel\/([0-9a-f-]{36})\/bearbeiten$/))) await formView(mm[1]);
+      else if ((mm = r.match(/^\/mangel\/([0-9a-f-]{36})$/))) await detailView(mm[1]);
+      else if (r === "/admin") await adminView();
+      else if (r === "/profil") profileView();
+      else location.hash = "#/";
+    } catch (e) { fail(e); }
+  }
+
+  async function boot() {
+    const { data } = await sb.auth.getSession();
+    S.session = data.session;
+    if (S.session) {
+      try { await loadMe(); if (S.me?.aktiv) await loadBase(); } catch (e) { fail(e); }
+    } else S.me = null;
+    await route();
+    if (S.recovery) recoveryView();
+  }
+
+  applyTheme();
+  let lastUser = null;
+  sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === "PASSWORD_RECOVERY") S.recovery = true;
+    const uid = session?.user?.id || null;
+    if (ev === "SIGNED_OUT" || (ev === "SIGNED_IN" && uid !== lastUser) || ev === "PASSWORD_RECOVERY") {
+      lastUser = uid;
+      setTimeout(boot, 0);
+    }
+  });
+  window.addEventListener("hashchange", route);
+  sb.auth.getSession().then(({ data }) => { lastUser = data.session?.user?.id || null; boot(); });
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
