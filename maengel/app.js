@@ -772,7 +772,7 @@
     });
   }
 
-  const pzName = (n) => { n = String(n || "").trim().replace(/\s+/g, " "); if (!n) return ""; return /^padelzone\b/i.test(n) ? n.replace(/^padelzone/i, "PADELZONE") : "PADELZONE " + n; };
+  const pzName = (n) => String(n || "").trim().replace(/^padelzone\s*/i, "").replace(/\s+/g, " ");
 
   function standorteSheet() {
     sheet(`<h3>Standorte</h3>
@@ -780,7 +780,7 @@
         <input class="input" name="n" placeholder="Neuer Standort, z. B. Salzburg" required>
         ${blSelect("sab", "")}
         <button class="btn small">Standort hinzufügen</button>
-        <p class="hint" style="margin:0">„PADELZONE“ wird automatisch vorangestellt. Bundesland ist Pflicht.</p>
+        <p class="hint" style="margin:0">Nur den Ortsnamen eingeben. Bundesland ist Pflicht.</p>
       </form>
       <div class="check-list grp-list">${groupBL(S.standorte).map(([b, l], i) => `<label class="grp-head"><input type="checkbox" data-grp="s${i}"><b>${h(b)}</b><small>${l.length}</small></label>
         ${l.map((s) => `<div class="st-row grp-item"><label><input type="checkbox" data-in="s${i}" data-s="${s.id}" ${s.aktiv ? "checked" : ""}><span>${h(shortStandort(s.name))}</span></label>
