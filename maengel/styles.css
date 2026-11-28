@@ -345,3 +345,4 @@ textarea.input { min-height: 110px; resize: vertical; }
 .m-item.st-in_bearbeitung::before { background: #C08A1E; }
 .m-item.st-in_bearbeitung .badge.in_bearbeitung { background: rgba(192,138,30,.16); color: #9A6E12; }
 .m-item.st-offen .badge.offen { background: rgba(200,85,61,.14); color: #A8432E; }
+.check-list .all-row { background: var(--info-bg); border-radius: 10px; padding: 10px 8px !important; border-bottom: 0 !important; margin-bottom: 4px; }

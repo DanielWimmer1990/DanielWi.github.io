@@ -704,9 +704,15 @@
       <label class="switch"><input type="checkbox" id="us" ${p.alle_sehen ? "checked" : ""}><span>Darf alle Mängel sehen</span></label>
       <label class="switch"><input type="checkbox" id="ub" ${p.benachrichtigen ? "checked" : ""}><span>E-Mail bei neuen Mängeln<small>Gilt für Admins.</small></span></label>
       <div class="field" style="margin-top:12px"><span class="label">Sieht alle Mängel dieser Standorte</span>
+        <div class="check-list"><label class="all-row"><input type="checkbox" id="usfall" ${S.standorte.length && S.standorte.every((s) => mine.includes(s.id)) ? "checked" : ""}><b>Alle Standorte</b></label></div>
         <div class="check-list" id="usf" style="max-height:220px;overflow:auto">${S.standorte.map((s) => `<label><input type="checkbox" value="${s.id}" ${mine.includes(s.id) ? "checked" : ""}>${h(shortStandort(s.name))}</label>`).join("")}</div></div>
       <div class="btn-row" style="margin-top:16px"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="usv">Speichern</button></div>
       <div class="btn-row" style="margin-top:10px"><button class="btn ghost small" id="upw">Neues Passwort setzen</button>${self ? "" : `<button class="btn danger small" id="udl">Benutzer löschen</button>`}</div>`, (el, close) => {
+      const allBox = qs("#usfall", el), boxes = qsa("#usf input", el);
+      const syncAll = () => { const n = boxes.filter((b) => b.checked).length; allBox.checked = n === boxes.length; allBox.indeterminate = n > 0 && n < boxes.length; };
+      syncAll();
+      allBox.onchange = () => { boxes.forEach((b) => (b.checked = allBox.checked)); allBox.indeterminate = false; };
+      boxes.forEach((b) => (b.onchange = syncAll));
       qs("#usv", el).onclick = async () => {
         const upd = { full_name: qs("#un", el).value.trim() || p.full_name, alle_sehen: qs("#us", el).checked, benachrichtigen: qs("#ub", el).checked };
         if (!self) { upd.role = qs("#ur", el).value; upd.aktiv = qs("#ua", el).checked; }
