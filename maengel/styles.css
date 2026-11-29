@@ -495,3 +495,6 @@ textarea.input { min-height: 110px; resize: vertical; }
 .bdg.ok { background: var(--tb); border-color: var(--tc); border-top-width: 3px; }
 .bdg.ok .bok { background: var(--tc); color: #fff; }
 .bprog i { background: var(--tc); }
+/* Erledigt-Leiste: Farbbalken oben wie bei den Kacheln */
+.stats.alerts .stat { border: 1px solid var(--line); border-top: 4px solid var(--c); }
+.stats.alerts .stat.on { border: 2px solid var(--c); border-top-width: 4px; }
