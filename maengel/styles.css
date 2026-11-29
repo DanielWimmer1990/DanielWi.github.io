@@ -482,3 +482,16 @@ textarea.input { min-height: 110px; resize: vertical; }
   box-shadow: 0 6px 20px rgba(0,0,0,.12); }
 #toast.show { transform: translateY(0); }
 #toast.err { background: #fdf3f1; color: #8E2E1F; border-color: rgba(200,85,61,.35); border-left-color: #C8553D; }
+
+/* Abzeichen-Stufen */
+.bgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.btier { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 8px; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.btier small { font-weight: 700; color: var(--muted); letter-spacing: 0; }
+.t-bronze { --tc: #B87333; --tb: rgba(184,115,51,.12); }
+.t-silber { --tc: #8E9399; --tb: rgba(142,147,153,.16); }
+.t-gold   { --tc: #C9A227; --tb: rgba(212,175,55,.16); }
+.btier span { color: var(--tc); }
+.bdg { border-top: 3px solid var(--line); }
+.bdg.ok { background: var(--tb); border-color: var(--tc); border-top-width: 3px; }
+.bdg.ok .bok { background: var(--tc); color: #fff; }
+.bprog i { background: var(--tc); }

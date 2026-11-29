@@ -1023,20 +1023,20 @@
       avg: done.length ? done.reduce((s, m) => s + dur(m), 0) / done.length : null,
       woche: done.filter((m) => Date.now() - new Date(m.erledigt_at) < 7 * TAG).length,
     };
-    const B = (key, icon, name, desc, have, need) => ({ key, icon, name, desc, have: Math.min(have, need), need, ok: have >= need });
+    const B = (key, icon, name, desc, have, need, tier) => ({ key, icon, name, desc, have: Math.min(have, need), need, ok: have >= need, tier });
     const badges = [
-      B("first", "🎉", "Los geht's", "Ersten Mangel erledigt", st.done, 1),
-      B("d5", "✋", "Anpacker", "5 Mängel erledigt", st.done, 5),
-      B("d10", "🔟", "Zehner", "10 Mängel erledigt", st.done, 10),
-      B("d25", "🏆", "Profi", "25 Mängel erledigt", st.done, 25),
-      B("d50", "👑", "Legende", "50 Mängel erledigt", st.done, 50),
-      B("f1", "⚡", "Blitzschnell", "Mangel innerhalb 24 Std. erledigt", st.fast1, 1),
-      B("f7", "🚀", "Flott", "5 Mängel innerhalb 7 Tagen erledigt", st.fast7, 5),
-      B("f20", "🎯", "Speed-Profi", "20 Mängel innerhalb 7 Tagen erledigt", st.fast7, 20),
-      B("p1", "🔥", "Feuerwehr", "3 dringende Mängel erledigt", st.prio1, 3),
-      B("g5", "👀", "Adlerauge", "5 Mängel gemeldet", st.gemeldet, 5),
-      B("g20", "🦅", "Spürnase", "20 Mängel gemeldet", st.gemeldet, 20),
-      B("clean", "🛡️", "Alles im Griff", "Mind. 5 erledigt und nichts überfällig", st.done >= 5 && st.ueberJetzt === 0 ? 1 : 0, 1),
+      B("first", "🎉", "Los geht's", "Ersten Mangel erledigt", st.done, 1, "bronze"),
+      B("d5", "✋", "Anpacker", "5 Mängel erledigt", st.done, 5, "bronze"),
+      B("d10", "🔟", "Zehner", "10 Mängel erledigt", st.done, 10, "silber"),
+      B("d25", "🏆", "Profi", "25 Mängel erledigt", st.done, 25, "gold"),
+      B("d50", "👑", "Legende", "50 Mängel erledigt", st.done, 50, "gold"),
+      B("f1", "⚡", "Blitzschnell", "Mangel innerhalb 24 Std. erledigt", st.fast1, 1, "bronze"),
+      B("f7", "🚀", "Flott", "5 Mängel innerhalb 7 Tagen erledigt", st.fast7, 5, "silber"),
+      B("f20", "🎯", "Speed-Profi", "20 Mängel innerhalb 7 Tagen erledigt", st.fast7, 20, "gold"),
+      B("p1", "🔥", "Feuerwehr", "3 dringende Mängel erledigt", st.prio1, 3, "silber"),
+      B("g5", "👀", "Adlerauge", "5 Mängel gemeldet", st.gemeldet, 5, "bronze"),
+      B("g20", "🦅", "Spürnase", "20 Mängel gemeldet", st.gemeldet, 20, "gold"),
+      B("clean", "🛡️", "Alles im Griff", "Mind. 5 erledigt und nichts überfällig", st.done >= 5 && st.ueberJetzt === 0 ? 1 : 0, 1, "silber"),
     ];
     return { st, badges };
   }
@@ -1087,9 +1087,11 @@
     if (!qs("#badgecard")) return;
     qs("#badgecard").innerHTML = `<h2>Meine Abzeichen <span class="bcount">${n} / ${badges.length}</span></h2>
       <div class="bstats"><div><b>${st.done}</b><span>erledigt</span></div><div><b>${st.fast7}</b><span>≤ 7 Tage</span></div><div><b>${st.avg == null ? "–" : fmtDauer(st.avg)}</b><span>Ø Dauer</span></div><div><b>${st.woche}</b><span>7 Tage</span></div></div>
-      <div class="bgrid">${badges.map((b) => `<div class="bdg ${b.ok ? "ok" : ""}" title="${h(b.desc)}">
+      ${[["bronze", "🥉", "Bronze"], ["silber", "🥈", "Silber"], ["gold", "🥇", "Gold"]].map(([t, m, n]) => { const l = badges.filter((b) => b.tier === t); return `
+        <div class="btier t-${t}"><span>${m} ${n}</span><small>${l.filter((b) => b.ok).length} / ${l.length}</small></div>
+        <div class="bgrid">${l.map((b) => `<div class="bdg t-${t} ${b.ok ? "ok" : ""}" title="${h(b.desc)}">
         <div class="bi">${b.icon}</div><div class="bn">${h(b.name)}</div><div class="bd">${h(b.desc)}</div>
-        ${b.ok ? `<div class="bok">${ic("check")}</div>` : `<div class="bprog"><i style="width:${Math.round((b.have / b.need) * 100)}%"></i></div><div class="bpn">${b.have} / ${b.need}</div>`}</div>`).join("")}</div>
+        ${b.ok ? `<div class="bok">${ic("check")}</div>` : `<div class="bprog"><i style="width:${Math.round((b.have / b.need) * 100)}%"></i></div><div class="bpn">${b.have} / ${b.need}</div>`}</div>`).join("")}</div>`; }).join("")}
       <p class="hint" style="margin:10px 0 0">Zählt Mängel, die dir zugewiesen sind und erledigt wurden. Die Dauer wird ab Erfassung gemessen.</p>`;
   }
 
