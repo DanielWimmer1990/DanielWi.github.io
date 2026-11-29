@@ -1255,7 +1255,7 @@
   }
 
   // ---------- Hinweis-Zahl: mir zugewiesene, noch offene Mängel ----------
-  const meinOffen = (m) => m.zugewiesen_an === S.me?.id && m.status !== "erledigt" && !istGeplant(m);
+  const meinOffen = (m) => m.zugewiesen_an === S.me?.id && m.status === "offen" && !istGeplant(m);
   function setBadge(n) {
     S.badge = n;
     const el = document.getElementById("navbadge");
@@ -1267,7 +1267,7 @@
     if (!S.session || !S.me?.aktiv) return setBadge(0);
     const today = new Date().toISOString().slice(0, 10);
     const { count, error } = await sb.from("maengel").select("id", { count: "exact", head: true })
-      .eq("zugewiesen_an", S.me.id).neq("status", "erledigt").or(`geplant_fuer.is.null,geplant_fuer.lte.${today}`);
+      .eq("zugewiesen_an", S.me.id).eq("status", "offen").or(`geplant_fuer.is.null,geplant_fuer.lte.${today}`);
     if (!error) setBadge(count || 0);
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { refreshBadge(); ensurePush(); renderPushCard(); } });
