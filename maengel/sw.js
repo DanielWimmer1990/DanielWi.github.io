@@ -1,5 +1,5 @@
 // Service Worker: hält die App-Oberfläche offline verfügbar (Daten kommen immer live aus Supabase)
-const CACHE = "pz-maengel-v50";
+const CACHE = "pz-maengel-v51";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "supabase.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

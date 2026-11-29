@@ -498,3 +498,6 @@ textarea.input { min-height: 110px; resize: vertical; }
 /* Erledigt-Leiste: Farbbalken oben wie bei den Kacheln */
 .stats.alerts .stat { border: 1px solid var(--line); border-top: 4px solid var(--c); }
 .stats.alerts .stat.on { border: 2px solid var(--c); border-top-width: 4px; }
+
+.bstats b { font-size: 15px; line-height: 1.2; white-space: nowrap; }
+.bstats { align-items: end; }

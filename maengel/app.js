@@ -1007,39 +1007,67 @@
   // ---------- Abzeichen ----------
   async function badgeData() {
     const id = S.me.id;
-    const { data, error } = await sb.from("maengel").select("id, status, prioritaet, created_at, erledigt_at, zugewiesen_an, created_by, geplant_fuer")
-      .or(`zugewiesen_an.eq.${id},created_by.eq.${id}`);
-    if (error) throw error;
+    const [mq, fq, kq] = await Promise.all([
+      sb.from("maengel").select("id, status, prioritaet, created_at, erledigt_at, zugewiesen_an, created_by, geplant_fuer, standort_id").or(`zugewiesen_an.eq.${id},created_by.eq.${id}`),
+      sb.from("fotos").select("id", { count: "exact", head: true }).eq("created_by", id),
+      sb.from("verlauf").select("id", { count: "exact", head: true }).eq("user_id", id).is("status_neu", null).not("text", "is", null).not("text", "like", "Zugewiesen%").not("text", "like", "Zuweisung%"),
+    ]);
+    if (mq.error) throw mq.error;
+    const data = mq.data;
     const mine = data.filter((m) => m.zugewiesen_an === id);
     const done = mine.filter((m) => m.status === "erledigt" && m.erledigt_at);
     const dur = (m) => new Date(m.erledigt_at) - startOf(m);
+    const wk = (d) => { const t = new Date(d); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7)); const w1 = new Date(t.getFullYear(), 0, 4); return t.getFullYear() + "-" + Math.round(((t - w1) / TAG - 3 + ((w1.getDay() + 6) % 7)) / 7 + 1); };
+    const proWoche = {}; done.forEach((m) => { const k = wk(m.erledigt_at); proWoche[k] = (proWoche[k] || 0) + 1; });
     const st = {
       done: done.length,
       fast1: done.filter((m) => dur(m) <= TAG).length,
       fast7: done.filter((m) => dur(m) <= 7 * TAG).length,
       prio1: done.filter((m) => m.prioritaet === 1).length,
       gemeldet: data.filter((m) => m.created_by === id).length,
+      fotos: fq.count || 0,
+      kommentare: kq.count || 0,
+      standorte: new Set(done.map((m) => m.standort_id)).size,
+      besteWoche: Math.max(0, ...Object.values(proWoche)),
+      monate: new Set(done.map((m) => m.erledigt_at.slice(0, 7))).size,
       ueberJetzt: mine.filter(istUeber).length,
       avg: done.length ? done.reduce((s, m) => s + dur(m), 0) / done.length : null,
       woche: done.filter((m) => Date.now() - new Date(m.erledigt_at) < 7 * TAG).length,
     };
     const B = (key, icon, name, desc, have, need, tier) => ({ key, icon, name, desc, have: Math.min(have, need), need, ok: have >= need, tier });
+    const sauber = (n) => (st.done >= n && st.ueberJetzt === 0 ? st.done : Math.min(st.done, n - 1));
     const badges = [
+      // Bronze – Einstieg
       B("first", "🎉", "Los geht's", "Ersten Mangel erledigt", st.done, 1, "bronze"),
-      B("d5", "✋", "Anpacker", "5 Mängel erledigt", st.done, 5, "bronze"),
-      B("d10", "🔟", "Zehner", "10 Mängel erledigt", st.done, 10, "silber"),
-      B("d25", "🏆", "Profi", "25 Mängel erledigt", st.done, 25, "gold"),
-      B("d50", "👑", "Legende", "50 Mängel erledigt", st.done, 50, "gold"),
-      B("f1", "⚡", "Blitzschnell", "Mangel innerhalb 24 Std. erledigt", st.fast1, 1, "bronze"),
-      B("f7", "🚀", "Flott", "5 Mängel innerhalb 7 Tagen erledigt", st.fast7, 5, "silber"),
-      B("f20", "🎯", "Speed-Profi", "20 Mängel innerhalb 7 Tagen erledigt", st.fast7, 20, "gold"),
-      B("p1", "🔥", "Feuerwehr", "3 dringende Mängel erledigt", st.prio1, 3, "silber"),
-      B("g5", "👀", "Adlerauge", "5 Mängel gemeldet", st.gemeldet, 5, "bronze"),
-      B("g20", "🦅", "Spürnase", "20 Mängel gemeldet", st.gemeldet, 20, "gold"),
-      B("clean", "🛡️", "Alles im Griff", "Mind. 5 erledigt und nichts überfällig", st.done >= 5 && st.ueberJetzt === 0 ? 1 : 0, 1, "silber"),
+      B("b_d10", "✋", "Anpacker", "10 Mängel erledigt", st.done, 10, "bronze"),
+      B("b_f1", "⚡", "Blitzschnell", "3 Mängel innerhalb 24 Std. erledigt", st.fast1, 3, "bronze"),
+      B("b_f7", "🚀", "Flott", "10 Mängel innerhalb 7 Tagen erledigt", st.fast7, 10, "bronze"),
+      B("b_p1", "🔥", "Feuerwehr", "3 dringende Mängel erledigt", st.prio1, 3, "bronze"),
+      B("b_g10", "👀", "Adlerauge", "10 Mängel gemeldet", st.gemeldet, 10, "bronze"),
+      B("b_foto", "📷", "Fotograf", "10 Fotos hochgeladen", st.fotos, 10, "bronze"),
+      B("b_kom", "💬", "Kommunikator", "10 Kommentare geschrieben", st.kommentare, 10, "bronze"),
+      // Silber – dranbleiben
+      B("s_d50", "🛠️", "Routinier", "50 Mängel erledigt", st.done, 50, "silber"),
+      B("s_f1", "⏱️", "Turbo", "15 Mängel innerhalb 24 Std. erledigt", st.fast1, 15, "silber"),
+      B("s_f7", "🏎️", "Speedster", "30 Mängel innerhalb 7 Tagen erledigt", st.fast7, 30, "silber"),
+      B("s_p1", "🚒", "Retter", "15 dringende Mängel erledigt", st.prio1, 15, "silber"),
+      B("s_g50", "🔍", "Spürnase", "50 Mängel gemeldet", st.gemeldet, 50, "silber"),
+      B("s_ort", "🗺️", "Weltenbummler", "An 5 Standorten Mängel erledigt", st.standorte, 5, "silber"),
+      B("s_woche", "📅", "Wochenheld", "10 Mängel in einer Woche erledigt", st.besteWoche, 10, "silber"),
+      B("s_clean", "🛡️", "Alles im Griff", "25 erledigt und nichts überfällig", sauber(25), 25, "silber"),
+      // Gold – die Besten
+      B("g_d150", "🏆", "Profi", "150 Mängel erledigt", st.done, 150, "gold"),
+      B("g_d300", "👑", "Legende", "300 Mängel erledigt", st.done, 300, "gold"),
+      B("g_f1", "🌩️", "Blitz-Legende", "50 Mängel innerhalb 24 Std. erledigt", st.fast1, 50, "gold"),
+      B("g_f7", "🎯", "Speed-Profi", "100 Mängel innerhalb 7 Tagen erledigt", st.fast7, 100, "gold"),
+      B("g_p1", "🦸", "Held", "50 dringende Mängel erledigt", st.prio1, 50, "gold"),
+      B("g_g150", "🦅", "Adler", "150 Mängel gemeldet", st.gemeldet, 150, "gold"),
+      B("g_ort", "🌍", "Überall zuhause", "An 15 Standorten Mängel erledigt", st.standorte, 15, "gold"),
+      B("g_mon", "💎", "Dauerbrenner", "In 10 verschiedenen Monaten Mängel erledigt", st.monate, 10, "gold"),
     ];
     return { st, badges };
   }
+
   // Meldet neu erreichte Abzeichen (Vergleich mit dem zuletzt gesehenen Stand auf diesem Gerät)
   async function checkNewBadges(silent = false) {
     try {
@@ -1086,7 +1114,7 @@
     const { st, badges } = d, n = badges.filter((b) => b.ok).length;
     if (!qs("#badgecard")) return;
     qs("#badgecard").innerHTML = `<h2>Meine Abzeichen <span class="bcount">${n} / ${badges.length}</span></h2>
-      <div class="bstats"><div><b>${st.done}</b><span>erledigt</span></div><div><b>${st.fast7}</b><span>≤ 7 Tage</span></div><div><b>${st.avg == null ? "–" : fmtDauer(st.avg)}</b><span>Ø Dauer</span></div><div><b>${st.woche}</b><span>7 Tage</span></div></div>
+      <div class="bstats"><div><b>${st.done}</b><span>erledigt</span></div><div><b>${st.fast7}</b><span>≤ 7 Tage</span></div><div><b>${st.avg == null ? "–" : fmtDauer(st.avg).replace("unter 1 Tag", "< 1 Tag")}</b><span>Ø Dauer</span></div><div><b>${st.woche}</b><span>7 Tage</span></div></div>
       ${[["bronze", "🥉", "Bronze"], ["silber", "🥈", "Silber"], ["gold", "🥇", "Gold"]].map(([t, m, n]) => { const l = badges.filter((b) => b.tier === t); return `
         <div class="btier t-${t}"><span>${m} ${n}</span><small>${l.filter((b) => b.ok).length} / ${l.length}</small></div>
         <div class="bgrid">${l.map((b) => `<div class="bdg t-${t} ${b.ok ? "ok" : ""}" title="${h(b.desc)}">
