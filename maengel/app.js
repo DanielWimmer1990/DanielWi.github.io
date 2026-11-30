@@ -92,10 +92,16 @@
       <main id="main">${body}</main>
       ${nav ? `<nav class="bottomnav">
         <a href="#/neu" class="nav-new ${act("#/neu")}">${ic("plus")}Neuer Mangel</a>
-        <a href="#/" class="${act("#/")}">${ic("list")}Mängel<span class="nav-badge ${S.badge ? "" : "hidden"}" id="navbadge">${S.badge || ""}</span></a>
+        <a href="#/" data-home class="${act("#/")} ${S.ueberN ? "alarm" : ""}" id="navmaengel">${ic("list")}Mängel<span class="nav-badge ${S.badge ? "" : "hidden"}" id="navbadge">${S.badge || ""}</span></a>
         <a href="#/profil" class="${act("#/profil") || act("#/admin") || act("#/auswertung")}">${ic("user")}Profil</a>
       </nav>` : ""}`;
     window.scrollTo(0, 0);
+    const home = qs("[data-home]");
+    if (home) home.onclick = (e) => {
+      Object.assign(S.filter, { status: "aktiv", prio: "", ueber: "", standort: "", ma: "", zeit: "", scope: "alle", q: "" });
+      save("pz_filter2", S.filter);
+      if (!location.hash || location.hash === "#/") { e.preventDefault(); listView(); }
+    };
   }
   const loading = () => `<div class="loading"><div class="spinner"></div></div>`;
 
@@ -268,6 +274,7 @@
       if (error) throw error;
       S.list = data;
       setBadge(data.filter(meinOffen).length);
+      setUeber(data.filter(relevantUeber).length);
       setTimeout(ensurePush, 1200);
     } catch (e) { fail(e); qs("#main").innerHTML = `<div class="empty"><b>Laden fehlgeschlagen</b>${h(e.message)}</div>`; return; }
 
@@ -308,8 +315,8 @@
       qs("#main").innerHTML = `
         <div class="stats four">
           <button class="stat s-offen ${F.status === "offen" && !F.prio ? "on" : ""}" data-st="offen"><div class="v">${cnt.offen}</div><div class="k">Offen</div></button>
-          <button class="stat s-dringend ${F.prio === "1" ? "on" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && !istGeplant(m) && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
-          <button class="stat s-ueber ${F.ueber ? "on" : ""}" data-ueber="1"><div class="v">${base.filter(istUeber).length}</div><div class="k">Überfällig</div></button>
+          <button class="stat s-dringend ${F.prio === "1" ? "on" : ""} ${base.some((m) => m.status !== "erledigt" && !istGeplant(m) && m.prioritaet === 1) ? "alarm" : ""}" data-prio="1"><div class="v">${base.filter((m) => m.status !== "erledigt" && !istGeplant(m) && m.prioritaet === 1).length}</div><div class="k">Dringend</div></button>
+          <button class="stat s-ueber ${F.ueber ? "on" : ""} ${base.some(istUeber) ? "alarm" : ""}" data-ueber="1"><div class="v">${base.filter(istUeber).length}</div><div class="k">Überfällig</div></button>
           <button class="stat s-arbeit ${F.status === "in_bearbeitung" && !F.prio ? "on" : ""}" data-st="in_bearbeitung"><div class="v">${cnt.in_bearbeitung}</div><div class="k">In Arbeit</div></button>
         </div>
         <div class="stats alerts one">
@@ -1284,6 +1291,13 @@
 
   // ---------- Hinweis-Zahl: mir zugewiesene, noch offene Mängel ----------
   const meinOffen = (m) => m.zugewiesen_an === S.me?.id && m.status === "offen" && !istGeplant(m);
+  // Überfällige: Mitarbeiter = eigene zugewiesene, Admins = alle sichtbaren
+  const relevantUeber = (m) => istUeber(m) && (isAdmin() || m.zugewiesen_an === S.me?.id);
+  function setUeber(n) {
+    S.ueberN = n;
+    const el = document.getElementById("navmaengel");
+    if (el) el.classList.toggle("alarm", !!n);
+  }
   function setBadge(n) {
     S.badge = n;
     const el = document.getElementById("navbadge");
@@ -1297,6 +1311,12 @@
     const { count, error } = await sb.from("maengel").select("id", { count: "exact", head: true })
       .eq("zugewiesen_an", S.me.id).eq("status", "offen").or(`geplant_fuer.is.null,geplant_fuer.lte.${today}`);
     if (!error) setBadge(count || 0);
+    // überfällig: offen/in Arbeit, Startdatum älter als X Tage
+    const X = S.cfg?.ueberfaellig_tage ?? 7, cut = new Date(Date.now() - (X + 1) * TAG);
+    let q = sb.from("maengel").select("id, status, created_at, geplant_fuer, zugewiesen_an").neq("status", "erledigt").lt("created_at", cut.toISOString());
+    if (!isAdmin()) q = q.eq("zugewiesen_an", S.me.id);
+    const r = await q;
+    if (!r.error) setUeber(r.data.filter(relevantUeber).length);
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { refreshBadge(); ensurePush(); renderPushCard(); } });
 
