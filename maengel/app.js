@@ -559,12 +559,11 @@
         }
         if (newFiles.length) { btn.innerHTML = `<div class="spinner"></div> Fotos hochladen…`; await uploadPhotos(mid, newFiles.map((f) => f.file)); }
         if (!id) {
-          sb.functions.invoke("notify", { body: { mangel_id: mid, app_url: location.href.split("#")[0] } })
-            .then(({ data, error }) => { if (error || data?.sent === false) console.warn("Benachrichtigung nicht versendet", error || data); });
+          sendMail(mid, "neu");
           sendPush(mid, "neu");
           toast("Mangel gespeichert – Admins werden informiert");
         } else {
-          if (row.zugewiesen_an && row.zugewiesen_an !== m.zugewiesen_an) sendPush(mid, "zuweisung");
+          if (row.zugewiesen_an && row.zugewiesen_an !== m.zugewiesen_an) { sendPush(mid, "zuweisung"); sendMail(mid, "zuweisung"); }
           toast("Gespeichert");
         }
         location.hash = `#/mangel/${mid}`;
@@ -639,7 +638,7 @@
     if (zuq) zuq.onchange = async () => {
       const { error } = await sb.from("maengel").update({ zugewiesen_an: zuq.value || null }).eq("id", id);
       if (error) return fail(error);
-      if (zuq.value) sendPush(id, "zuweisung");
+      if (zuq.value) { sendPush(id, "zuweisung"); sendMail(id, "zuweisung"); }
       toast(zuq.value ? `Zugewiesen an ${nameOf(zuq.value)}` : "Zuweisung entfernt"); detailView(id);
     };
     qsa("#sp button").forEach((b) => (b.onclick = async () => {
@@ -1201,6 +1200,9 @@
   const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const istIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
   const istStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  function sendMail(mangel_id, art) {
+    sb.functions.invoke("notify", { body: { mangel_id, art } }).then(({ data, error }) => { if (error || data?.sent === false) console.warn("Mail nicht versendet", error || data); });
+  }
   function sendPush(mangel_id, art) {
     sb.functions.invoke("push", { body: { mangel_id, art } }).then(({ error }) => { if (error) console.warn("Push nicht gesendet", error); });
   }
