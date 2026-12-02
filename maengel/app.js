@@ -1283,8 +1283,7 @@
     await sb.from("profiles").update({ push_aktiv: false }).eq("id", S.me.id); S.me.push_aktiv = false;
     toast("Benachrichtigungen ausgeschaltet");
   }
-  // Push ist standardmäßig an: still anmelden, wenn erlaubt; sonst bei jedem App-Start nachfragen, bis der Nutzer selbst ausschaltet
-  let pushAsked = false;
+  // Push: still anmelden, wenn auf dem Gerät bereits erlaubt. Kein Popup – einschalten im Profil.
   async function ensurePush() {
     if (!S.me?.aktiv || S.me.push_aktiv === false || !pushSupported()) return;
     if (Notification.permission === "granted") {
@@ -1297,14 +1296,6 @@
       } catch (e) { console.warn("Push-Anmeldung fehlgeschlagen", e); }
       return;
     }
-    if (Notification.permission !== "default" || pushAsked) return;
-    pushAsked = true;
-    sheet(`<div class="badge-pop"><div class="bp-icon">🔔</div><h3>Benachrichtigungen erlauben</h3>
-      <p>Damit du eine Nachricht aufs Handy bekommst, sobald dir ein Mangel zugewiesen wird, bitte einmal erlauben.</p>
-      <button class="btn block" id="pushyes">Erlauben</button>
-      <button class="linkbtn" data-close style="margin-top:8px">Später</button></div>`, (el, close) => {
-      qs("#pushyes", el).onclick = async () => { close(); await enablePush(); };
-    });
   }
 
   // ---------- Hinweis-Zahl: mir zugewiesene, noch offene Mängel ----------
