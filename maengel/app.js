@@ -615,7 +615,7 @@
         ${fotos.length ? `<div class="card"><h2>Fotos (${fotos.length})</h2><div class="photo-grid">${urls.map((u) => `<div class="photo"><img src="${h(u)}" alt="Foto" data-zoom="${h(u)}" loading="lazy"></div>`).join("")}</div></div>` : ""}
         ${canStatus(m) ? `<div class="card"><h2>Status ändern</h2><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div>
           ${edit ? `<div class="field" style="margin:14px 0 0"><label for="zuq">Zuständiger Mitarbeiter</label><select class="input" id="zuq">${maOptions(m.zugewiesen_an)}</select></div>` : ""}
-          ${edit && m.zugewiesen_an && m.status !== "erledigt" && m.zugewiesen_an !== S.me.id ? `<button class="btn small ghost" id="remind" style="margin-top:12px">${ic("mail")} Erinnerung an ${h(nameOf(m.zugewiesen_an))} senden</button>` : ""}</div>` : ""}
+          ${edit && m.zugewiesen_an && m.status !== "erledigt" ? `<button class="btn small ghost" id="remind" style="margin-top:12px">${ic("mail")} Erinnerung an ${h(nameOf(m.zugewiesen_an))} senden</button>` : ""}</div>` : ""}
         ${isAdmin() ? (() => {
           const users = S.profiles.filter((p) => p.aktiv && p.role !== "admin" && p.id !== m.created_by && p.id !== m.zugewiesen_an);
           return `<div class="card"><h2>Freigabe (Admin)</h2>
