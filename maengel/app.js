@@ -75,6 +75,7 @@
     cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
     filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/>',
     clip: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -134,7 +135,7 @@
   async function loadBase() {
     const [st, pr, cf] = await Promise.all([
       sb.from("standorte").select("*").order("name"),
-      sb.from("profiles").select("id, full_name, email, role, aktiv, alle_sehen, benachrichtigen, created_at").order("full_name"),
+      sb.from("profiles").select("id, full_name, email, role, aktiv, alle_sehen, benachrichtigen, mail_zuweisung, created_at").order("full_name"),
       sb.from("einstellungen").select("*").eq("id", 1).maybeSingle(),
     ]);
     if (cf.data) S.cfg = cf.data;
@@ -613,7 +614,8 @@
         </div>
         ${fotos.length ? `<div class="card"><h2>Fotos (${fotos.length})</h2><div class="photo-grid">${urls.map((u) => `<div class="photo"><img src="${h(u)}" alt="Foto" data-zoom="${h(u)}" loading="lazy"></div>`).join("")}</div></div>` : ""}
         ${canStatus(m) ? `<div class="card"><h2>Status ändern</h2><div class="status-pick" id="sp">${Object.keys(STATUS).map((s) => `<button class="${s} ${m.status === s ? "on" : ""}" data-v="${s}">${STATUS[s]}</button>`).join("")}</div>
-          ${edit ? `<div class="field" style="margin:14px 0 0"><label for="zuq">Zuständiger Mitarbeiter</label><select class="input" id="zuq">${maOptions(m.zugewiesen_an)}</select></div>` : ""}</div>` : ""}
+          ${edit ? `<div class="field" style="margin:14px 0 0"><label for="zuq">Zuständiger Mitarbeiter</label><select class="input" id="zuq">${maOptions(m.zugewiesen_an)}</select></div>` : ""}
+          ${edit && m.zugewiesen_an && m.status !== "erledigt" && m.zugewiesen_an !== S.me.id ? `<button class="btn small ghost" id="remind" style="margin-top:12px">${ic("mail")} Erinnerung an ${h(nameOf(m.zugewiesen_an))} senden</button>` : ""}</div>` : ""}
         ${isAdmin() ? (() => {
           const users = S.profiles.filter((p) => p.aktiv && p.role !== "admin" && p.id !== m.created_by && p.id !== m.zugewiesen_an);
           return `<div class="card"><h2>Freigabe (Admin)</h2>
@@ -640,6 +642,15 @@
       if (error) return fail(error);
       if (zuq.value) { sendPush(id, "zuweisung"); sendMail(id, "zuweisung"); }
       toast(zuq.value ? `Zugewiesen an ${nameOf(zuq.value)}` : "Zuweisung entfernt"); detailView(id);
+    };
+    const rem = qs("#remind");
+    if (rem) rem.onclick = async () => {
+      if (!confirm(`Erinnerungs-E-Mail an ${nameOf(m.zugewiesen_an)} senden?`)) return;
+      rem.disabled = true;
+      const { data, error } = await sb.functions.invoke("notify", { body: { mangel_id: id, art: "erinnerung" } });
+      if (error || !data?.sent) { rem.disabled = false; return toast(data?.reason === "kein Empfänger" ? "Kein Empfänger (Mitarbeiter inaktiv?)" : "E-Mail konnte nicht gesendet werden"); }
+      await sb.from("verlauf").insert({ mangel_id: id, text: `Erinnerung per E-Mail an ${nameOf(m.zugewiesen_an)} gesendet`, user_id: S.me.id });
+      toast("Erinnerung gesendet"); detailView(id);
     };
     qsa("#sp button").forEach((b) => (b.onclick = async () => {
       if (b.dataset.v === m.status) return;
@@ -895,7 +906,8 @@
       <div class="field"><label>Rolle</label><select class="input" id="ur" ${self ? "disabled" : ""}><option value="mitarbeiter" ${p.role === "mitarbeiter" ? "selected" : ""}>Mitarbeiter</option><option value="admin" ${p.role === "admin" ? "selected" : ""}>Admin</option></select></div>
       <label class="switch"><input type="checkbox" id="ua" ${p.aktiv ? "checked" : ""} ${self ? "disabled" : ""}><span>Zugang aktiv<small>Inaktive Benutzer können die App nicht nutzen.</small></span></label>
       <label class="switch"><input type="checkbox" id="us" ${p.alle_sehen ? "checked" : ""}><span>Darf alle Mängel sehen</span></label>
-      <label class="switch"><input type="checkbox" id="ub" ${p.benachrichtigen ? "checked" : ""}><span>E-Mail bei neuen Mängeln<small>Gilt für Admins.</small></span></label>
+      <label class="switch"><input type="checkbox" id="umz" ${p.mail_zuweisung !== false ? "checked" : ""}><span>E-Mail, wenn ein Mangel zugewiesen wird</span></label>
+      <label class="switch ${p.role === "admin" ? "" : "hidden"}" id="ubwrap"><input type="checkbox" id="ub" ${p.benachrichtigen ? "checked" : ""}><span>Admin-E-Mail bei neuen Mängeln und Zuweisungen<small>Nur für Admins.</small></span></label>
       <div class="field" style="margin-top:12px"><span class="label">Sieht alle Mängel dieser Standorte</span>
         <div class="check-list"><label class="all-row"><input type="checkbox" id="usfall" ${S.standorte.length && S.standorte.every((s) => mine.includes(s.id)) ? "checked" : ""}><b>Alle Standorte</b></label></div>
         <div class="check-list grp-list" id="usf" style="max-height:300px;overflow:auto">${groupBL(S.standorte).map(([b, l], i) => `<label class="grp-head"><input type="checkbox" data-grp="u${i}"><b>${h(b)}</b><small>${l.length}</small></label>
@@ -910,7 +922,7 @@
       usf.addEventListener("grpsync", syncAll);
       allBox.onchange = () => { boxes.forEach((b) => (b.checked = allBox.checked)); allBox.indeterminate = false; usf.dispatchEvent(new Event("grpsync")); };
       qs("#usv", el).onclick = async () => {
-        const upd = { full_name: qs("#un", el).value.trim() || p.full_name, alle_sehen: qs("#us", el).checked, benachrichtigen: qs("#ub", el).checked };
+        const upd = { full_name: qs("#un", el).value.trim() || p.full_name, alle_sehen: qs("#us", el).checked, benachrichtigen: qs("#ub", el).checked, mail_zuweisung: qs("#umz", el).checked };
         if (!self) { upd.role = qs("#ur", el).value; upd.aktiv = qs("#ua", el).checked; }
         const { error } = await sb.from("profiles").update(upd).eq("id", p.id);
         if (error) return fail(error);
@@ -921,6 +933,7 @@
         close(); toast("Gespeichert"); if (self) await loadMe(); adminView();
       };
       if (qs("#ures", el)) qs("#ures", el).onclick = () => resendConfirm(p.email, qs("#ures", el));
+      qs("#ur", el).addEventListener("change", (e) => qs("#ubwrap", el).classList.toggle("hidden", e.target.value !== "admin"));
       qs("#upw", el).onclick = async () => {
         const pw = prompt("Neues Passwort (min. 8 Zeichen):", genPw());
         if (!pw) return;
@@ -1138,7 +1151,8 @@
       <div class="card" id="badgecard"><h2>Meine Abzeichen</h2>${loading()}</div>
       <div class="card"><h2>Einstellungen</h2>
         <div class="field"><label>Name</label><input class="input" id="pn" value="${h(S.me.full_name)}"></div>
-        <label class="switch"><input type="checkbox" id="pb" ${S.me.benachrichtigen ? "checked" : ""}><span>E-Mail-Bestätigung für meine Mängel</span></label>
+        <label class="switch"><input type="checkbox" id="pmz" ${S.me.mail_zuweisung !== false ? "checked" : ""}><span>E-Mail, wenn mir ein Mangel zugewiesen wird</span></label>
+        ${isAdmin() ? `<label class="switch"><input type="checkbox" id="pb" ${S.me.benachrichtigen ? "checked" : ""}><span>Admin-E-Mail bei neuen Mängeln und Zuweisungen<small>Auch wenn der Mangel jemand anderem zugewiesen wird.</small></span></label>` : ""}
         <div class="field" style="margin-top:10px"><label>Darstellung</label><select class="input" id="pt">
           <option value="auto" ${theme === "auto" ? "selected" : ""}>Automatisch</option><option value="light" ${theme === "light" ? "selected" : ""}>Hell</option><option value="dark" ${theme === "dark" ? "selected" : ""}>Dunkel</option></select></div>
         <button class="btn dark block" id="ps">Speichern</button></div>
@@ -1149,7 +1163,9 @@
       <div style="margin-top:16px"><button class="btn danger block" id="lo">Abmelden</button></div>
       <p class="hint center" style="margin-top:18px">PADELZONE Mängeldokumentation</p>` });
     qs("#ps").onclick = async () => {
-      const { error } = await sb.from("profiles").update({ full_name: qs("#pn").value.trim() || S.me.full_name, benachrichtigen: qs("#pb").checked }).eq("id", S.me.id);
+      const upd = { full_name: qs("#pn").value.trim() || S.me.full_name, mail_zuweisung: qs("#pmz").checked };
+      if (qs("#pb")) upd.benachrichtigen = qs("#pb").checked;
+      const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id);
       if (error) return fail(error);
       const t = qs("#pt").value; lset("pz_theme", t); applyTheme();
       await loadMe(); await loadBase(); toast("Gespeichert"); profileView();
