@@ -567,7 +567,7 @@
           if (row.zugewiesen_an && row.zugewiesen_an !== m.zugewiesen_an) { sendPush(mid, "zuweisung"); sendMail(mid, "zuweisung"); }
           toast("Gespeichert");
         }
-        location.hash = `#/mangel/${mid}`;
+        location.hash = id ? `#/mangel/${mid}` : "#/"; // neu → Mängelübersicht, bearbeitet → Detail
       } catch (err) {
         fail(err); btn.disabled = false; btn.textContent = id ? "Änderungen speichern" : "Mangel speichern";
       }
